@@ -200,6 +200,7 @@ import {
   findLightningRoundWindow,
   getPaperChallengeEnrollmentForAccount,
   getPaperChallengeEnrollments,
+  getVisiblePaperChallengeAccountIds,
   isPaperChallengeAccountId,
   isLightningRoundEventId,
 } from '@/lib/paperChallenge';
@@ -727,20 +728,16 @@ export default function PaperScreen() {
   const hasCurrentEventEnrollment = challengeEnrollments.some((enrollment) =>
     enrollment.eventId === paperChallengeWindow.id || enrollment.eventId === lightningRoundWindow?.id,
   );
-  const visibleEventAccountIds = new Set([
-    ...challengeEnrollments.map((enrollment) => enrollment.accountId),
-    ...paperChallenge.history
-      .filter((event) => event.eventType !== 'lightning-round')
-      .slice(0, 1)
-      .map((event) => event.accountId),
-    ...paperChallenge.history
-      .filter((event) => event.eventType === 'lightning-round')
-      .slice(0, 1)
-      .map((event) => event.accountId),
-  ]);
+  const visibleEventAccountIds = new Set(
+    getVisiblePaperChallengeAccountIds(paperChallenge, challengeNow),
+  );
   const visibleAccounts = accounts.filter((item) =>
     !isPaperChallengeAccountId(item.id) || visibleEventAccountIds.has(item.id),
   );
+  const isActiveAccountVisible = visibleAccounts.some((item) => item.id === activeId);
+  const fallbackVisibleAccountId = visibleAccounts.find((item) => !isPaperChallengeAccountId(item.id))?.id
+    ?? visibleAccounts[0]?.id
+    ?? '';
   const regularAccounts = visibleAccounts.filter((item) => !isPaperChallengeAccountId(item.id));
   const selectedAccountIndex = regularAccounts.findIndex((item) => item.id === account?.id);
   const selectedAccountDisplayName = account && isPaperChallengeAccountId(account.id)
@@ -2673,6 +2670,25 @@ export default function PaperScreen() {
     );
   };
 
+  useEffect(() => {
+    if (
+      !loaded
+      || !paperChallengeReady
+      || !isFocused
+      || isActiveAccountVisible
+      || !fallbackVisibleAccountId
+    ) return;
+    void switchAccount(fallbackVisibleAccountId);
+  }, [
+    activeId,
+    fallbackVisibleAccountId,
+    isActiveAccountVisible,
+    isFocused,
+    loaded,
+    paperChallengeReady,
+    switchAccount,
+  ]);
+
   const handledChallengeRouteRef = useRef<string | null>(null);
   useEffect(() => {
     if (!isFocused) {
@@ -2681,10 +2697,10 @@ export default function PaperScreen() {
     }
     const requestedId = typeof routeParams.challengeAccountId === 'string' ? routeParams.challengeAccountId : undefined;
     if (!loaded || !requestedId || handledChallengeRouteRef.current === requestedId) return;
-    if (!accounts.some((item) => item.id === requestedId)) return;
+    if (!visibleAccounts.some((item) => item.id === requestedId)) return;
     handledChallengeRouteRef.current = requestedId;
     if (activeIdRef.current !== requestedId) void switchAccount(requestedId);
-  }, [accounts, isFocused, loaded, routeParams.challengeAccountId]);
+  }, [isFocused, loaded, routeParams.challengeAccountId, visibleAccounts]);
 
   useEffect(() => {
     if (loaded && routeParams.tab === 'positions') setActiveTab('positions');

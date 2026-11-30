@@ -184,11 +184,11 @@ test("active Lightning Round fills use the server event account and retain event
   assert.match(screen, /status: 'cancelled' as const, rejectionReason: error\.message/);
 
   const routeStart = screen.indexOf("const handledChallengeRouteRef");
-  const routeEnd = screen.indexOf("\n  }, [accounts,", routeStart);
+  const routeEnd = screen.indexOf("\n  }, [isFocused, loaded, routeParams.challengeAccountId, visibleAccounts]);", routeStart);
   const challengeRoute = screen.slice(routeStart, routeEnd);
   assert.ok(routeStart >= 0 && routeEnd > routeStart);
   assert.match(challengeRoute, /if \(!isFocused\) \{\s*handledChallengeRouteRef\.current = null/);
-  assert.match(screen.slice(routeEnd, routeEnd + 100), /isFocused, loaded, routeParams\.challengeAccountId/);
+  assert.match(screen.slice(routeEnd, routeEnd + 130), /isFocused, loaded, routeParams\.challengeAccountId, visibleAccounts/);
 });
 
 test("Event Arena hides stale-price disclosures and refreshes after network recovery", () => {
@@ -428,8 +428,10 @@ test("Event Arena back always opens Paper Trading positions and selects its save
   assert.match(screen, /useLocalSearchParams<\{ challengeAccountId\?: string; tab\?: string \}>\(\)/);
   assert.match(screen, /if \(loaded && routeParams\.tab === 'positions'\) setActiveTab\('positions'\)/);
   assert.match(accountRoute, /if \(!loaded \|\| !requestedId \|\| handledChallengeRouteRef\.current === requestedId\) return/);
-  assert.match(accountRoute, /if \(!accounts\.some\(\(item\) => item\.id === requestedId\)\) return/);
+  assert.match(accountRoute, /if \(!visibleAccounts\.some\(\(item\) => item\.id === requestedId\)\) return/);
   assert.match(accountRoute, /if \(activeIdRef\.current !== requestedId\) void switchAccount\(requestedId\)/);
+  assert.match(screen, /getVisiblePaperChallengeAccountIds\(paperChallenge, challengeNow\)/);
+  assert.match(screen, /!isFocused[\s\S]*?\|\| isActiveAccountVisible[\s\S]*?\|\| !fallbackVisibleAccountId[\s\S]*?return;[\s\S]*?void switchAccount\(fallbackVisibleAccountId\)/);
   assert.doesNotMatch(accountRoute, /ensurePaperChallengeAccount|resetPaperAccountData|saveAll/);
 });
 
@@ -1396,7 +1398,7 @@ test("account switching saves the selection without queuing a general Event Aren
   const flushStart = screen.indexOf("const flushCache = useCallback(");
   const flushEnd = screen.indexOf("\n  }, [apiFetch, pushEventArenaSnapshot]);", flushStart);
   const switchStart = screen.indexOf("const switchAccount = async (id: string) => {");
-  const switchEnd = screen.indexOf("\n  };\n\n  const handledChallengeRouteRef", switchStart);
+  const switchEnd = screen.indexOf("\n  };", switchStart);
   const pushEventArenaSnapshot = screen.slice(pushStart, pushEnd);
   const flushCache = screen.slice(flushStart, flushEnd);
   const switchAccount = screen.slice(switchStart, switchEnd);
@@ -1557,7 +1559,7 @@ test("paper dashboard switches accounts from the summary or selector and keeps a
   assert.match(screen, /const isEventAcctResetLocked = isArchivedEventAccount \|\| \(isEventAcct/);
   assert.match(screen, /COMPLETED EVENT · READ-ONLY RESULTS/);
   assert.match(screen, /Completed championship accounts are read-only/);
-  assert.match(screen, /visibleEventAccountIds = new Set\(\[/);
+  assert.match(screen, /visibleEventAccountIds = new Set\(\s*getVisiblePaperChallengeAccountIds\(paperChallenge, challengeNow\),?\s*\)/);
   assert.match(screen, /accessibilityState=\{\{ disabled: isEventAcctResetLocked \}\}/);
   assert.match(screen, /disabled=\{isEventAcctResetLocked\}/);
   assert.match(screen, /Reset unavailable until the active event ends/);

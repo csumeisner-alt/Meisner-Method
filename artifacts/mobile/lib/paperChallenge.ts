@@ -964,6 +964,19 @@ export function getPaperChallengeEnrollments(store: PaperChallengeStore): PaperC
     .filter((enrollment): enrollment is PaperChallengeEnrollment => !!enrollment);
 }
 
+export function getVisiblePaperChallengeAccountIds(
+  store: PaperChallengeStore,
+  nowMs = Date.now(),
+): string[] {
+  return [...new Set(
+    getPaperChallengeEnrollments(store)
+      .filter((enrollment) =>
+        Number.isFinite(enrollment.eventEndAtMs) && enrollment.eventEndAtMs > nowMs,
+      )
+      .map((enrollment) => enrollment.accountId),
+  )];
+}
+
 export function getPaperChallengeEnrollmentForAccount(
   store: PaperChallengeStore,
   accountId: string,

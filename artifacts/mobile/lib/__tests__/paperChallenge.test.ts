@@ -23,6 +23,7 @@ import {
   getCurrentUserEventArenaRank,
   getPaperChallengeWindow,
   getLightningRoundWindow,
+  getVisiblePaperChallengeAccountIds,
   findPreparedLightningRoundWindow,
   findPreparedLightningRoundInvitationWindow,
   getLatestLightningRoundAlias,
@@ -987,6 +988,47 @@ test('regular event leaderboard rank is selected for the current user and saved 
   assert.equal(updated.history[1].finalRank, undefined);
   assert.equal(updatePaperChallengeArchiveRank(updated, summary.eventId, 2), updated);
   assert.equal(updatePaperChallengeArchiveRank(store, summary.eventId, 0), store);
+});
+
+test('completed event accounts leave the Paper carousel while archived event history remains', () => {
+  const completed = {
+    eventId: '2026-11-27',
+    eventType: 'event-arena' as const,
+    eventStartAtMs: 10,
+    eventEndAtMs: 20,
+    joinedAtMs: 10,
+    accountId: 'paper-event:2026-11-27',
+    accountName: 'Event Portfolio',
+    startEquity: 100_000,
+    endEquity: 100_140,
+    netProfit: 140,
+    returnPercent: 0.14,
+    tradeCount: 2,
+    buyCount: 2,
+    sellCount: 0,
+    symbolsTraded: ['SPCX', 'ANT'],
+    realizedPnL: 0,
+    completedAtMs: 21,
+  } satisfies PaperChallengeSummary;
+  const upcoming = {
+    eventId: 'lightning-2026-12-04',
+    eventType: 'lightning-round' as const,
+    eventStartAtMs: 30,
+    eventEndAtMs: 40,
+    joinedAtMs: 30,
+    accountId: 'paper-event:lightning-shared',
+    accountName: 'Event Portfolio',
+    startEquity: null,
+  };
+  const store: PaperChallengeStore = {
+    enrollment: null,
+    lightningEnrollment: upcoming,
+    history: [completed],
+  };
+
+  assert.deepEqual(getVisiblePaperChallengeAccountIds(store, 25), [upcoming.accountId]);
+  assert.deepEqual(getVisiblePaperChallengeAccountIds(store, 40), []);
+  assert.equal(store.history[0], completed, 'hiding a completed account does not delete its saved event history');
 });
 
 test('event artwork survives enrollment normalization, summary creation, and archive finalization', () => {
