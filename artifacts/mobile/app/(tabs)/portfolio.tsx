@@ -156,7 +156,6 @@ async function scheduleBrewBankReminder(openingAt: number): Promise<BrewBankRemi
     content: {
       title: 'The Central Bank is open',
       body: 'Free weekend access is available now.',
-      data: { type: 'brew-bank-weekend-opening' },
     },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,

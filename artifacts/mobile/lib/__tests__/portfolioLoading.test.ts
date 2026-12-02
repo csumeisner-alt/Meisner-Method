@@ -214,6 +214,11 @@ test('Portfolio keeps the unlocked Bank visible and explains weekday closure on 
   assert.match(screen, /testID="central-bank-next-free-opening"/);
   assert.match(screen, /testID="central-bank-reminder-toggle"/);
   assert.match(screen, /scheduleBrewBankReminder\(getNextBrewBankFreeOpening\(Date\.now\(\)\)\)/);
+  const reminderSchedule = screen.slice(
+    screen.indexOf('async function scheduleBrewBankReminder'),
+    screen.indexOf('async function readTradesCache'),
+  );
+  assert.doesNotMatch(reminderSchedule, /data:\s*\{/);
   assert.match(screen, /cancelScheduledNotificationAsync\(bankReminder\.notificationId\)/);
   assert.match(screen, /isBrewBankReminderPending\(saved\.openingAt, now\)/);
   assert.match(screen, /setInterval\(\(\) => setCountdownNow\(Date\.now\(\)\), 1000\)/);
