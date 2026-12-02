@@ -403,7 +403,7 @@ function transferRequest(overrides: Record<string, unknown> = {}) {
     recipientParticipantToken: "recipient-participant-token-1",
     amount: 250,
     availableCash: 300,
-    idempotencyKey: "transfer-request-123",
+    idempotencyKey: "transfer_request_123",
     ...overrides,
   };
 }

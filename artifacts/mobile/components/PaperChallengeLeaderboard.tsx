@@ -53,6 +53,7 @@ import {
 import { EVENT_ARENA_ARTWORK_SOURCES } from '@/lib/eventArenaArtwork';
 import {
   getEventCashTransferImpact,
+  resolveEventCashTransferRequestKey,
   type EventCashTransferImpact,
 } from '@/lib/eventArenaTransfers';
 import { PennyMayhemNameplate, PennyMayhemTitle, PennyMayhemTrophy } from '@/components/PennyMayhemBrand';
@@ -1402,9 +1403,11 @@ export function PaperChallengeLeaderboard({
       && Math.abs(restoredTransfer.amount - amount) < 0.001
       ? restoredTransfer
       : null;
-    const idempotencyKey = retry?.idempotencyKey
-      ?? cashTransferRequestKey
-      ?? `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 14)}`;
+    const idempotencyKey = resolveEventCashTransferRequestKey(
+      retry?.idempotencyKey,
+      cashTransferRequestKey,
+      () => `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 14)}`,
+    );
     const cancelledOrderIds = retry?.cancelledOrderIds
       ?? transferImpact.cancelledOrders.map((order) => order.id);
     const request = {

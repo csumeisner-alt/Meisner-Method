@@ -1799,6 +1799,7 @@ test("Event Arena cash transfers stay event-only, confirmed, private, and idempo
   assert.match(leaderboard, /participantToken: string/);
   assert.match(leaderboard, /detail\.participantToken/);
   assert.match(leaderboard, /event\.phase === 'active'/);
+  assert.match(leaderboard, /resolveEventCashTransferRequestKey\(\s*retry\?\.idempotencyKey,\s*cashTransferRequestKey,/);
   assert.match(leaderboard, /!detail\.isCurrentUser/);
   assert.match(leaderboard, /testID="event-arena-send-cash"/);
   assert.match(leaderboard, /testID="event-arena-pending-order-warning"/);

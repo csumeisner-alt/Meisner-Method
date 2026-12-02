@@ -29,6 +29,14 @@ type TransferCacheStorage = {
 
 let transferCacheWriteQueue: Promise<void> = Promise.resolve();
 
+export function resolveEventCashTransferRequestKey(
+  retryKey: string | null | undefined,
+  currentKey: string,
+  createKey: () => string,
+): string {
+  return retryKey || currentKey || createKey();
+}
+
 function estimatePendingOrderPrice(order: PaperOrder, quotes: Record<string, number>): number {
   const quote = quotes[order.symbol];
   const fallback = Number.isFinite(quote) && quote > 0 ? quote : 0;

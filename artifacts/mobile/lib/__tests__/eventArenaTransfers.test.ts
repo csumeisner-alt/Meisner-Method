@@ -4,6 +4,7 @@ import {
   applyEventCashTransfer,
   getEventCashReservations,
   getEventCashTransferImpact,
+  resolveEventCashTransferRequestKey,
 } from '../eventArenaTransfers.ts';
 import type { PaperAccount, PaperOrder, PaperPosition } from '../paperMath.ts';
 
@@ -38,6 +39,19 @@ const order = (overrides: Partial<PaperOrder>): PaperOrder => ({
   status: 'pending',
   placedAt: '2026-11-18T14:00:00.000Z',
   ...overrides,
+});
+
+test('new cash transfers generate a request key when the saved key is empty, while retries keep theirs', () => {
+  let generated = 0;
+  const createKey = () => {
+    generated += 1;
+    return 'new-transfer-key_123';
+  };
+
+  assert.equal(resolveEventCashTransferRequestKey(undefined, '', createKey), 'new-transfer-key_123');
+  assert.equal(resolveEventCashTransferRequestKey('retry-key_123', '', createKey), 'retry-key_123');
+  assert.equal(resolveEventCashTransferRequestKey(undefined, 'active-key_123', createKey), 'active-key_123');
+  assert.equal(generated, 1);
 });
 
 test('event cash reservations include only pending cash-backed event orders', () => {
