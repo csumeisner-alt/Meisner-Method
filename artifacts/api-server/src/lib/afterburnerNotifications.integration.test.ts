@@ -116,6 +116,12 @@ test("PostgreSQL outbox deduplicates, recovers claims, retries rejected pushes, 
     assert.equal((await client.query("SELECT count(*) FROM afterburner_notification_outbox WHERE category='health'")).rows[0].count, "2");
     assert.equal(await firstRepository.suppressDisabledPreferences(), 1,
       "An unsent alert for the resolved incident must not be delivered after recovery");
+    const workerIncident = await recordAfterburnerHealthIssue(db, "worker_unavailable");
+    assert.equal(workerIncident.opened, true);
+    assert.equal((await client.query(
+      "SELECT event_type FROM afterburner_notification_outbox WHERE incident_id=$1",
+      [workerIncident.incidentId],
+    )).rows[0].event_type, "worker_unavailable");
 
     await client.query(
       "INSERT INTO push_devices (installation_id,expo_push_token) VALUES ('device-missing','ExpoPushToken[registered-later-fixture]')",

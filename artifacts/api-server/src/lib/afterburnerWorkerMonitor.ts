@@ -89,80 +89,6 @@ export async function checkAfterburnerWorkerHealth(
   return body?.ok === true && body?.service === "alert-worker";
 }
 
-const schemaPromises = new WeakMap<object, Promise<void>>();
-
-/**
- * Expand the existing check constraints without requiring a manual schema
- * push. Serialize concurrent API replicas and retry after a failed migration.
- */
-export function ensureAfterburnerWorkerMonitorSchema(db: PoolLike): Promise<void> {
-  const key = db as object;
-  const existing = schemaPromises.get(key);
-  if (existing) return existing;
-
-  const migration = (async () => {
-    const client = await db.connect();
-    try {
-      await client.query("BEGIN");
-      await client.query(
-        "SELECT pg_advisory_xact_lock(hashtext('afterburner-worker-monitor-schema-v1'))",
-      );
-      await client.query(`
-        ALTER TABLE afterburner_notification_health
-          DROP CONSTRAINT IF EXISTS afterburner_notification_health_type_check
-      `);
-      await client.query(`
-        ALTER TABLE afterburner_notification_health
-          ADD CONSTRAINT afterburner_notification_health_type_check
-          CHECK (incident_type IN (
-            'stale_data', 'market_data_unavailable', 'evaluation_failure',
-            'worker_unavailable'
-          ))
-      `);
-      await client.query(`
-        ALTER TABLE afterburner_notification_outbox
-          DROP CONSTRAINT IF EXISTS afterburner_notification_event_check
-      `);
-      await client.query(`
-        ALTER TABLE afterburner_notification_outbox
-          ADD CONSTRAINT afterburner_notification_event_check
-          CHECK (event_type IN (
-            'BUY', 'SELL', 'stale_data', 'market_data_unavailable',
-            'evaluation_failure', 'worker_unavailable'
-          ))
-      `);
-      await client.query(`
-        ALTER TABLE afterburner_notification_outbox
-          DROP CONSTRAINT IF EXISTS afterburner_notification_source_check
-      `);
-      await client.query(`
-        ALTER TABLE afterburner_notification_outbox
-          ADD CONSTRAINT afterburner_notification_source_check
-          CHECK (
-            (category = 'signal' AND source = 'live_worker'
-              AND signal_id IS NOT NULL AND incident_id IS NULL
-              AND event_type IN ('BUY', 'SELL'))
-            OR (category = 'health' AND source = 'health_monitor'
-              AND signal_id IS NULL AND incident_id IS NOT NULL
-              AND event_type IN (
-                'stale_data', 'market_data_unavailable', 'evaluation_failure',
-                'worker_unavailable'
-              ))
-          )
-      `);
-      await client.query("COMMIT");
-    } catch (error) {
-      await client.query("ROLLBACK").catch(() => {});
-      throw error;
-    } finally {
-      client.release();
-    }
-  })();
-  schemaPromises.set(key, migration);
-  migration.catch(() => schemaPromises.delete(key));
-  return migration;
-}
-
 export function startAfterburnerWorkerMonitor(
   db: PoolLike,
   monitorLogger: MonitorLogger = defaultLogger,
@@ -191,7 +117,6 @@ export function startAfterburnerWorkerMonitor(
     if (pollRunning) return;
     pollRunning = true;
     try {
-      await ensureAfterburnerWorkerMonitorSchema(db);
       const outcome = await monitor.check();
       if (outcome === "outage_confirmed" || outcome === "outage_opened") {
         const stats = await deliverAfterburnerNotifications(db);

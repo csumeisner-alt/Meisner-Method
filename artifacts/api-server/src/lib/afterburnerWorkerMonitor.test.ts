@@ -3,7 +3,6 @@ import test from "node:test";
 import {
   checkAfterburnerWorkerHealth,
   createAfterburnerWorkerLivenessMonitor,
-  ensureAfterburnerWorkerMonitorSchema,
 } from "./afterburnerWorkerMonitor.ts";
 
 test("worker monitor deduplicates an outage and resolves only after health is verified", async () => {
@@ -34,7 +33,6 @@ test("worker monitor deduplicates an outage and resolves only after health is ve
   assert.equal(await monitor.check(), "outage_opened");
   assert.equal(opened, 2, "a new outage after recovery opens a fresh incident");
 });
-
 test("worker health requires the existing endpoint to return its expected identity", async () => {
   const response = (status: number, body: unknown) => ({
     ok: status >= 200 && status < 300,
@@ -49,30 +47,4 @@ test("worker health requires the existing endpoint to return its expected identi
   assert.equal(await checkAfterburnerWorkerHealth("http://worker/healthz", async () => (
     response(200, { ok: true, service: "another-service" })
   )), false);
-});
-
-test("monitor schema migration serializes constraint updates and caches success", async () => {
-  const statements: string[] = [];
-  const pool = {
-    query: async (sql: string) => {
-      statements.push(sql);
-      return { rows: [] };
-    },
-    connect: async () => ({
-      query: async (sql: string) => {
-        statements.push(sql);
-        return { rows: [] };
-      },
-      release: () => {},
-    }),
-  };
-
-  await ensureAfterburnerWorkerMonitorSchema(pool);
-  const firstRunCount = statements.length;
-  await ensureAfterburnerWorkerMonitorSchema(pool);
-
-  assert.equal(statements.length, firstRunCount);
-  assert.ok(statements.some((sql) => sql.includes("pg_advisory_xact_lock")));
-  assert.ok(statements.some((sql) => sql.includes("'worker_unavailable'")));
-  assert.equal(statements.at(-1), "COMMIT");
 });

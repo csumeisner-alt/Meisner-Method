@@ -121,7 +121,9 @@ test sends were performed.
 
 The three tables and their constraints/indexes were added to the **development**
 database without a broad or forced Drizzle push. Existing tables and historical
-signals were not overwritten. No startup or deployment-time DDL was added.
+signals were not overwritten. A later merged liveness-monitor change added
+startup-time check-constraint DDL; the Stage 5 review removed that DDL so schema
+changes remain explicit and reviewable.
 
 Review the additive schema diff, verify the actual production database target,
 and confirm notification credentials/permissions on an authorized native test
