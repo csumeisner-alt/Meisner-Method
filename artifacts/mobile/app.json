@@ -54,6 +54,7 @@
               "arm64-v8a"
             ],
             "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
             "packagingOptions": {
               "pickFirst": [
                 "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
