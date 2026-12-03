@@ -44,13 +44,21 @@ function history(fetchedAt: string) {
       nextSessionOpenAt: new Date(easternEpochSeconds(nextDate, 9, 30) * 1000).toISOString(),
     };
   });
+  const latestCompletedSession = sessions.at(-1);
+  const latestClose = 100;
   return {
     symbol: "VOO",
     source: "Yahoo Finance",
     timezone: "America/New_York",
     interval: "1d",
     fetchedAt,
-    latestCompletedSession: sessions.at(-1),
+    sourceResponseAt: fetchedAt,
+    sourceCacheAgeSeconds: 0,
+    sourceMaxAgeSeconds: 10,
+    sourceStaleWhileRevalidateSeconds: 20,
+    crossCheckSession: latestCompletedSession,
+    crossCheckClose: latestClose,
+    latestCompletedSession,
     expectedSessions: sessions,
     candles,
   };

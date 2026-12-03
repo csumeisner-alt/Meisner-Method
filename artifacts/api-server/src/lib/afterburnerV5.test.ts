@@ -65,6 +65,12 @@ function makeHistory(closes: number[]): ValidatedAfterburnerHistory {
     interval: "1d",
     fetchedAt: new Date(FIXED_NOW).toISOString(),
     latestCompletedSession: candles.at(-1)!.sessionDate,
+    sourceResponseAt: new Date(FIXED_NOW).toISOString(),
+    sourceCacheAgeSeconds: 0,
+    sourceMaxAgeSeconds: 10,
+    sourceStaleWhileRevalidateSeconds: 20,
+    crossCheckSession: candles.at(-1)!.sessionDate,
+    crossCheckClose: candles.at(-1)!.close,
     expectedSessions: candles.map((candle) => candle.sessionDate),
     candles,
   };
@@ -225,6 +231,24 @@ test("incomplete, stale, duplicate, and intraday history is rejected", () => {
   assert.throws(
     () => validateAfterburnerHistory({ ...valid, fetchedAt: "2026-12-03T19:00:00.000Z" }, FIXED_NOW),
     /stale/,
+  );
+  assert.throws(
+    () => validateAfterburnerHistory({ ...valid, sourceCacheAgeSeconds: 31 }, FIXED_NOW),
+    /invalid or stale/,
+  );
+  assert.throws(
+    () => validateAfterburnerHistory({
+      ...valid,
+      sourceResponseAt: "2026-12-03T19:00:00.000Z",
+    }, FIXED_NOW),
+    /invalid or stale/,
+  );
+  assert.throws(
+    () => validateAfterburnerHistory({
+      ...valid,
+      crossCheckClose: Number(valid["candles"].at(-1)!.close) + 0.01,
+    }, FIXED_NOW),
+    /fresh daily-chart cross-check/,
   );
   assert.throws(
     () => validateAfterburnerHistory({

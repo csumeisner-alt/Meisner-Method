@@ -7,9 +7,15 @@ AFTERBURNER 1 is the user-facing name for internal strategy V5. Use VOO daily cl
 
 For first-time setup, reconstruct the current position from sufficient validated VOO history using the same V5 rules. Initialize SPXL for a confirmed bullish state or VOO for a confirmed bearish state without a signal or notification. If history cannot establish a state, require manual initialization and show DATA UNAVAILABLE until initialized. The PIN-protected fallback sets one shared starting position and must not be offered as a way to reset an initialized strategy. The strategy position is one shared recommendation, not a claim about any user's holdings.
 
+For historical AFTERBURNER 1 audits, use the user's explicit reconstruction convention: replay available VOO daily history chronologically after the 100-close warm-up; the first two consecutive closes above SMA100 silently establish SPXL, while the first two below silently establish VOO. This is not a claim about the original V5 backtest's undocumented starting holding. The official reference audit period is inclusive: 2013-04-18 through 2026-12-01.
+
 **Why:** The user explicitly supplied these official rules and the safe historical-bootstrap requirement.
 
 **How to apply:** Preserve these exact rules; reject incomplete, stale, malformed, or intraday data for signal generation. Do not add filters, brokerage actions, paper-account changes, or notifications as part of the calculation engine.
+
+**Why:** The user specified a reproducible, non-arbitrary initialization convention for historical replay and clarified that it must not be misrepresented as the original backtest methodology.
+
+**How to apply:** Use the first confirmed regime only as a silent baseline; compare and report subsequent transitions, and filter the historical signal audit to the specified reference period.
 
 **PostgreSQL date handling:** In this project, `pg` returns PostgreSQL `DATE` values as JavaScript `Date` objects at UTC midnight. Normalize those to `YYYY-MM-DD` with `toISOString().slice(0, 10)`; do not interpret them in local time.
 

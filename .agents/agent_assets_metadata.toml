@@ -99,3 +99,31 @@ mtime_ms = 1793297817819
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:58965f84-f5cd-468c-aef9-3a6e5e38a00c/d95a85c2-fa62-440d-a026-38e99dc81445/ea87c990-004a-4778-8800-69a514955aa2"
 storage_version_token = "1793298130984507"
 content_type = "audio/mpeg"
+
+[[outputs]]
+id = "Fh2NgNcpNEmLN4wtwQZJP"
+uri = "file://generated-artifacts/afterburner-v5-signal-audit-2013-04-18-to-2026-12-01.csv"
+type = "table"
+title = "AFTERBURNER 1 historical signal audit"
+description = "89 confirmed signals for the official period, including both qualifying closes, SMA100 values, position changes, and next-session opens."
+logical_id = "d0b76705-4763-450a-8070-0f8415cb5a3e"
+content_hash = "sha256:fd595dfec9e3df73264a7cd0720e783b45936d6c4f83765d6148f59c272e6bf8"
+size = 10519
+mtime_ms = 1796317163850
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:58965f84-f5cd-468c-aef9-3a6e5e38a00c/d0b76705-4763-450a-8070-0f8415cb5a3e/0df3998d-1248-42e0-8d1f-28282048b8c8"
+storage_version_token = "1796317203503511"
+content_type = "text/csv"
+
+[[outputs]]
+id = "w1asGitirRbtHeHC0MsgR"
+uri = "file://generated-artifacts/afterburner-v5-signal-audit-2013-04-18-to-2026-12-01.md"
+type = "text"
+title = "AFTERBURNER 1 audit methodology and reconciliation"
+description = "Documents the approved reconstruction convention, reference period, zero-discrepancy comparison, and Yahoo freshness limits."
+logical_id = "00390499-5908-480e-a1f1-8249b46934a2"
+content_hash = "sha256:83e9c15b926ee1c0f649bdae0bcc7ad91094e3def53aadab122dc23ce3d13e5c"
+size = 2884
+mtime_ms = 1796317163850
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:58965f84-f5cd-468c-aef9-3a6e5e38a00c/00390499-5908-480e-a1f1-8249b46934a2/1a5910f1-c76c-4856-9058-6ba24f761269"
+storage_version_token = "1796317204066047"
+content_type = "text/markdown"

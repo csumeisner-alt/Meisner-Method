@@ -7,6 +7,7 @@ import pandas as pd
 
 from fetch_afterburner_history import (
     get_latest_completed_session,
+    validate_yahoo_freshness,
     validate_daily_rows,
 )
 
@@ -25,6 +26,81 @@ def make_history(session_dates, closes=None):
 
 
 class AfterburnerHistoryTests(unittest.TestCase):
+    def _freshness_payload(self, latest_session="2026-12-02", latest_close=679.1699829101562):
+        latest = CALENDAR.date_to_session(latest_session, direction="none")
+        partial = CALENDAR.date_to_session("2026-12-03", direction="none")
+        return {
+            "chart": {
+                "result": [{
+                    "timestamp": [
+                        int(CALENDAR.session_open(latest).timestamp()),
+                        int(CALENDAR.session_open(partial).timestamp()),
+                    ],
+                    "indicators": {
+                        "quote": [{"close": [latest_close, 700.0]}],
+                    },
+                }],
+            },
+        }
+
+    def test_fresh_daily_chart_cross_check_ignores_unfinished_today_candle(self):
+        now = datetime.fromisoformat("2026-12-03T16:05:00+00:00")
+        latest = CALENDAR.date_to_session("2026-12-02", direction="none")
+        result = validate_yahoo_freshness(
+            "Thu, 03 Dec 2026 16:04:00 GMT",
+            "1",
+            "public, max-age=10, stale-while-revalidate=20",
+            self._freshness_payload(),
+            CALENDAR,
+            latest,
+            679.1699829101562,
+            now,
+        )
+        self.assertEqual(result["crossCheckSession"], "2026-12-02")
+        self.assertEqual(result["crossCheckClose"], 679.1699829101562)
+        self.assertEqual(result["sourceCacheAgeSeconds"], 1)
+
+    def test_stale_cache_headers_fail_closed(self):
+        now = datetime.fromisoformat("2026-12-03T16:05:00+00:00")
+        latest = CALENDAR.date_to_session("2026-12-02", direction="none")
+        with self.assertRaisesRegex(ValueError, "cache age"):
+            validate_yahoo_freshness(
+                "Thu, 03 Dec 2026 16:04:00 GMT",
+                "31",
+                "public, max-age=10, stale-while-revalidate=20",
+                self._freshness_payload(),
+                CALENDAR,
+                latest,
+                679.1699829101562,
+                now,
+            )
+
+    def test_missing_or_mismatched_latest_daily_cross_check_fails_closed(self):
+        now = datetime.fromisoformat("2026-12-03T16:05:00+00:00")
+        latest = CALENDAR.date_to_session("2026-12-02", direction="none")
+        with self.assertRaisesRegex(ValueError, "missing the latest"):
+            validate_yahoo_freshness(
+                "Thu, 03 Dec 2026 16:04:00 GMT",
+                "1",
+                "public, max-age=10, stale-while-revalidate=20",
+                self._freshness_payload(latest_session="2026-12-01"),
+                CALENDAR,
+                latest,
+                679.1699829101562,
+                now,
+            )
+        with self.assertRaisesRegex(ValueError, "closes disagree"):
+            validate_yahoo_freshness(
+                "Thu, 03 Dec 2026 16:04:00 GMT",
+                "1",
+                "public, max-age=10, stale-while-revalidate=20",
+                self._freshness_payload(latest_close=679.0),
+                CALENDAR,
+                latest,
+                679.1699829101562,
+                now,
+            )
+
     def test_ignores_incomplete_current_session_and_uses_calendar_sessions(self):
         history = make_history([
             "2026-11-25",

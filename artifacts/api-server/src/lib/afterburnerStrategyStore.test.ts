@@ -58,6 +58,12 @@ function history(closes: number[]) {
     interval: "1d",
     fetchedAt: new Date(FIXED_NOW).toISOString(),
     latestCompletedSession: candles.at(-1)!.sessionDate,
+    sourceResponseAt: new Date(FIXED_NOW).toISOString(),
+    sourceCacheAgeSeconds: 0,
+    sourceMaxAgeSeconds: 10,
+    sourceStaleWhileRevalidateSeconds: 20,
+    crossCheckSession: candles.at(-1)!.sessionDate,
+    crossCheckClose: candles.at(-1)!.close,
     expectedSessions: dates,
     candles,
   };
@@ -145,6 +151,20 @@ test("bootstrap is stored under a row lock without emitting a trade signal", asy
   assert.ok(pool.statements.some((sql) => sql.includes("FOR UPDATE")));
   assert.ok(pool.statements.includes("COMMIT"));
   assert.equal(pool.statements.some((sql) => /paper_|brokerage|order/i.test(sql)), false);
+});
+
+test("stale freshness metadata is rejected before the state row can emit or store signals", async () => {
+  const pool = new FakeStrategyPool();
+  await assert.rejects(
+    runAfterburnerV5Cycle(
+      pool,
+      { ...history([...Array(99).fill(100), 101, 101]), sourceCacheAgeSeconds: 31 },
+      () => new Date(FIXED_NOW),
+    ),
+    /invalid or stale/,
+  );
+  assert.equal(pool.state, null);
+  assert.equal(pool.statements.length, 0);
 });
 
 test("a later two-close transition persists one SELL signal and the VOO target", async () => {

@@ -25,6 +25,12 @@ export interface ValidatedAfterburnerHistory {
   timezone: typeof AFTERBURNER_TIME_ZONE;
   interval: "1d";
   fetchedAt: string;
+  sourceResponseAt: string;
+  sourceCacheAgeSeconds: number;
+  sourceMaxAgeSeconds: number;
+  sourceStaleWhileRevalidateSeconds: number;
+  crossCheckSession: string;
+  crossCheckClose: number;
   latestCompletedSession: string;
   expectedSessions: string[];
   candles: AfterburnerDailyClose[];
@@ -125,6 +131,23 @@ export function validateAfterburnerHistory(
     || !Number.isFinite(Date.parse(input["fetchedAt"]))
     || Date.parse(input["fetchedAt"]) > nowMs + 60_000
     || nowMs - Date.parse(input["fetchedAt"]) > 20 * 60_000
+    || typeof input["sourceResponseAt"] !== "string"
+    || !Number.isFinite(Date.parse(input["sourceResponseAt"]))
+    || Date.parse(input["sourceResponseAt"]) > nowMs + 60_000
+    || nowMs - Date.parse(input["sourceResponseAt"]) > 2 * 60_000
+    || !Number.isInteger(input["sourceCacheAgeSeconds"])
+    || (input["sourceCacheAgeSeconds"] as number) < 0
+    || (input["sourceCacheAgeSeconds"] as number) > 30
+    || !Number.isInteger(input["sourceMaxAgeSeconds"])
+    || (input["sourceMaxAgeSeconds"] as number) <= 0
+    || !Number.isInteger(input["sourceStaleWhileRevalidateSeconds"])
+    || (input["sourceStaleWhileRevalidateSeconds"] as number) < 0
+    || (input["sourceCacheAgeSeconds"] as number)
+      > (input["sourceMaxAgeSeconds"] as number) + (input["sourceStaleWhileRevalidateSeconds"] as number)
+    || input["crossCheckSession"] !== input["latestCompletedSession"]
+    || typeof input["crossCheckClose"] !== "number"
+    || !Number.isFinite(input["crossCheckClose"])
+    || (input["crossCheckClose"] as number) <= 0
     || !Array.isArray(input["expectedSessions"])
     || !Array.isArray(input["candles"])
   ) {
@@ -187,6 +210,9 @@ export function validateAfterburnerHistory(
   if (previousDate !== input["latestCompletedSession"]) {
     throw new InvalidAfterburnerHistoryError("VOO history does not include the latest completed XNYS session.");
   }
+  if (Math.abs(candles.at(-1)!.close - (input["crossCheckClose"] as number)) > 0.000001) {
+    throw new InvalidAfterburnerHistoryError("The latest VOO close does not match Yahoo's fresh daily-chart cross-check.");
+  }
 
   return {
     symbol: "VOO",
@@ -194,6 +220,12 @@ export function validateAfterburnerHistory(
     timezone: AFTERBURNER_TIME_ZONE,
     interval: "1d",
     fetchedAt: new Date(input["fetchedAt"]).toISOString(),
+    sourceResponseAt: new Date(input["sourceResponseAt"]).toISOString(),
+    sourceCacheAgeSeconds: input["sourceCacheAgeSeconds"] as number,
+    sourceMaxAgeSeconds: input["sourceMaxAgeSeconds"] as number,
+    sourceStaleWhileRevalidateSeconds: input["sourceStaleWhileRevalidateSeconds"] as number,
+    crossCheckSession: input["crossCheckSession"] as string,
+    crossCheckClose: input["crossCheckClose"] as number,
     latestCompletedSession: input["latestCompletedSession"],
     expectedSessions: expectedSessions as string[],
     candles,
