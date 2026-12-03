@@ -1090,6 +1090,7 @@ export default function HomeScreen() {
         onEditAlert={openManagedAlertModal}
         onSetAlertPaused={(id, paused) => watchlist.setAlertPaused(id, paused)}
         onDeleteAlert={(id) => watchlist.deleteAlert(id)}
+        onOpenOperationFastAndFurious={() => router.push('/operation-fast-and-furious')}
       />
     </AmericanSteelBackground>
   );

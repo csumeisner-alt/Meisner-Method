@@ -2307,6 +2307,44 @@ export const GetStockQuoteResponse = zod.object({
 
 
 /**
+ * Verifies the shared access PIN and returns current VOO and SPXL prices without requiring an account.
+ * @summary Get the PIN-protected Operation Fast and Furious dashboard
+ */
+export const getOperationFastAndFuriousDashboardHeaderXOperationClientIdMin = 12;
+export const getOperationFastAndFuriousDashboardHeaderXOperationClientIdMax = 128;
+
+
+export const getOperationFastAndFuriousDashboardHeaderXOperationClientIdRegExp = new RegExp('^[A-Za-z0-9._-]+$');
+
+
+export const GetOperationFastAndFuriousDashboardHeader = zod.object({
+  "X-Operation-Client-Id": zod.string().min(getOperationFastAndFuriousDashboardHeaderXOperationClientIdMin).max(getOperationFastAndFuriousDashboardHeaderXOperationClientIdMax).regex(getOperationFastAndFuriousDashboardHeaderXOperationClientIdRegExp)
+})
+
+export const getOperationFastAndFuriousDashboardBodyPinRegExp = new RegExp('^[0-9]{4}$');
+
+
+export const GetOperationFastAndFuriousDashboardBody = zod.object({
+  "pin": zod.string().regex(getOperationFastAndFuriousDashboardBodyPinRegExp)
+})
+
+export const getOperationFastAndFuriousDashboardResponseQuotesItemCurrentPriceExclusiveMin = 0;
+
+export const getOperationFastAndFuriousDashboardResponseQuotesMin = 2;
+export const getOperationFastAndFuriousDashboardResponseQuotesMax = 2;
+
+
+
+export const GetOperationFastAndFuriousDashboardResponse = zod.object({
+  "quotes": zod.array(zod.object({
+  "symbol": zod.enum(['VOO', 'SPXL']),
+  "currentPrice": zod.number().gt(getOperationFastAndFuriousDashboardResponseQuotesItemCurrentPriceExclusiveMin).nullable(),
+  "observedAt": zod.coerce.date().nullable()
+})).min(getOperationFastAndFuriousDashboardResponseQuotesMin).max(getOperationFastAndFuriousDashboardResponseQuotesMax)
+})
+
+
+/**
  * Returns the daily percentage change and quote timestamp for Yahoo Finance's Dow Jones U.S. Total Stock Market Index (^DWCF), plus whether the official XNYS regular session is open. The index price is not returned.
  * @summary Get the total-market daily move
  */

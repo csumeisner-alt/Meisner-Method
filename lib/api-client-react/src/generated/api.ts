@@ -65,6 +65,8 @@ import type {
   MarkEventArenaTransfersReadBody,
   MarketInstrumentInfo,
   MarketPulseResponse,
+  OperationFastAndFuriousDashboard,
+  OperationFastAndFuriousDashboardRequest,
   PortfolioQuote,
   PortfolioQuoteBatch,
   PortfolioQuoteBatchRequest,
@@ -3823,6 +3825,78 @@ export function useGetStockQuote<TData = Awaited<ReturnType<typeof getStockQuote
 
 
 
+
+export const getGetOperationFastAndFuriousDashboardUrl = () => {
+
+
+
+
+  return `/api/operation-fast-and-furious/dashboard`
+}
+
+/**
+ * Verifies the shared access PIN and returns current VOO and SPXL prices without requiring an account.
+ * @summary Get the PIN-protected Operation Fast and Furious dashboard
+ */
+export const getOperationFastAndFuriousDashboard = async (operationFastAndFuriousDashboardRequest: OperationFastAndFuriousDashboardRequest, options?: RequestInit): Promise<OperationFastAndFuriousDashboard> => {
+
+  return customFetch<OperationFastAndFuriousDashboard>(getGetOperationFastAndFuriousDashboardUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(operationFastAndFuriousDashboardRequest)
+  }
+);}
+
+
+
+
+
+export const getGetOperationFastAndFuriousDashboardMutationOptions = <TError = ErrorType<AnalysisError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof getOperationFastAndFuriousDashboard>>, TError,{data: BodyType<OperationFastAndFuriousDashboardRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof getOperationFastAndFuriousDashboard>>, TError,{data: BodyType<OperationFastAndFuriousDashboardRequest>}, TContext> => {
+
+const mutationKey = ['getOperationFastAndFuriousDashboard'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof getOperationFastAndFuriousDashboard>>, {data: BodyType<OperationFastAndFuriousDashboardRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  getOperationFastAndFuriousDashboard(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GetOperationFastAndFuriousDashboardMutationResult = NonNullable<Awaited<ReturnType<typeof getOperationFastAndFuriousDashboard>>>
+    export type GetOperationFastAndFuriousDashboardMutationBody = BodyType<OperationFastAndFuriousDashboardRequest>
+    export type GetOperationFastAndFuriousDashboardMutationError = ErrorType<AnalysisError>
+
+    /**
+ * @summary Get the PIN-protected Operation Fast and Furious dashboard
+ */
+export const useGetOperationFastAndFuriousDashboard = <TError = ErrorType<AnalysisError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof getOperationFastAndFuriousDashboard>>, TError,{data: BodyType<OperationFastAndFuriousDashboardRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof getOperationFastAndFuriousDashboard>>,
+        TError,
+        {data: BodyType<OperationFastAndFuriousDashboardRequest>},
+        TContext
+      > => {
+      return useMutation(getGetOperationFastAndFuriousDashboardMutationOptions(options));
+    }
 
 export const getGetMarketPulseUrl = () => {
 

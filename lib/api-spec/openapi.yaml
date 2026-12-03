@@ -1399,6 +1399,58 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AnalysisError"
+  /operation-fast-and-furious/dashboard:
+    post:
+      operationId: getOperationFastAndFuriousDashboard
+      tags: [stocks]
+      summary: Get the PIN-protected Operation Fast and Furious dashboard
+      description: Verifies the shared access PIN and returns current VOO and SPXL prices without requiring an account.
+      parameters:
+        - in: header
+          name: X-Operation-Client-Id
+          required: true
+          schema:
+            type: string
+            minLength: 12
+            maxLength: 128
+            pattern: "^[A-Za-z0-9._-]+$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperationFastAndFuriousDashboardRequest"
+      responses:
+        "200":
+          description: Current VOO and SPXL prices
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationFastAndFuriousDashboard"
+        "401":
+          description: Access PIN is invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisError"
+        "400":
+          description: Anonymous client identifier is invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisError"
+        "429":
+          description: Too many invalid PIN attempts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisError"
+        "503":
+          description: PIN verification or market quotes are unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisError"
   /stocks/market-pulse:
     get:
       operationId: getMarketPulse
@@ -2686,6 +2738,41 @@ components:
       required:
         - quotes
         - unavailableSymbols
+
+    OperationFastAndFuriousDashboardRequest:
+      type: object
+      properties:
+        pin:
+          type: string
+          pattern: "^[0-9]{4}$"
+      required: [pin]
+
+    OperationFastAndFuriousPrice:
+      type: object
+      properties:
+        symbol:
+          type: string
+          enum: [VOO, SPXL]
+        currentPrice:
+          type: number
+          nullable: true
+          exclusiveMinimum: 0
+        observedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required: [symbol, currentPrice, observedAt]
+
+    OperationFastAndFuriousDashboard:
+      type: object
+      properties:
+        quotes:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            $ref: "#/components/schemas/OperationFastAndFuriousPrice"
+      required: [quotes]
 
     AnalyzeStockRequest:
       type: object

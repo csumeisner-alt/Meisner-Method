@@ -1092,6 +1092,34 @@ export interface PortfolioQuoteBatch {
   unavailableSymbols: string[];
 }
 
+export interface OperationFastAndFuriousDashboardRequest {
+  /** @pattern ^[0-9]{4}$ */
+  pin: string;
+}
+
+export type OperationFastAndFuriousPriceSymbol = typeof OperationFastAndFuriousPriceSymbol[keyof typeof OperationFastAndFuriousPriceSymbol];
+
+
+export const OperationFastAndFuriousPriceSymbol = {
+  VOO: 'VOO',
+  SPXL: 'SPXL',
+} as const;
+
+export interface OperationFastAndFuriousPrice {
+  symbol: OperationFastAndFuriousPriceSymbol;
+  /** @exclusiveMinimum 0 */
+  currentPrice: number | null;
+  observedAt: string | null;
+}
+
+export interface OperationFastAndFuriousDashboard {
+  /**
+     * @minItems 2
+     * @maxItems 2
+     */
+  quotes: OperationFastAndFuriousPrice[];
+}
+
 export interface AnalyzeStockRequest {
   /** Stock ticker symbol (e.g. AAPL, TSLA, MSFT) */
   symbol: string;

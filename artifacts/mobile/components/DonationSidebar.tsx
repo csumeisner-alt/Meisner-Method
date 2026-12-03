@@ -65,6 +65,7 @@ interface Props {
   onEditAlert: (alert: AlertData) => void;
   onSetAlertPaused: (id: string, paused: boolean) => Promise<void>;
   onDeleteAlert: (id: string) => Promise<void>;
+  onOpenOperationFastAndFurious: () => void;
 }
 
 const ALERTS_COLLAPSED_KEY = '@stocksense/alerts_collapsed';
@@ -390,6 +391,7 @@ export function DonationSidebar({
   onEditAlert,
   onSetAlertPaused,
   onDeleteAlert,
+  onOpenOperationFastAndFurious,
 }: Props) {
   const colors = useColors();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
@@ -901,6 +903,30 @@ export function DonationSidebar({
               </View>
               <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
             </TouchableOpacity>
+            <TouchableOpacity
+              testID="settings-operation-fast-and-furious"
+              style={[styles.notifRow, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 12 }]}
+              onPress={() => {
+                onClose();
+                setTimeout(onOpenOperationFastAndFurious, 240);
+              }}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel="Operation Fast and Furious, enter PIN to view VOO and SPXL prices"
+            >
+              <View style={[styles.operationIcon, { backgroundColor: colors.primary + '22' }]}>
+                <Feather name="zap" size={18} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.notifTitle, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>
+                  Operation Fast and Furious
+                </Text>
+                <Text style={[styles.notifSub, { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' }]}>
+                  PIN required · VOO and SPXL dashboard
+                </Text>
+              </View>
+              <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
+            </TouchableOpacity>
             <View testID="settings-bottom-divider" style={[styles.divider, { backgroundColor: colors.border }]} />
 
           </ScrollView>
@@ -1023,6 +1049,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
+  operationIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   notifTitle: { fontSize: 14 },
   notifSub: { fontSize: 12, marginTop: 2 },
   patriotToggle: {

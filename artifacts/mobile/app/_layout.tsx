@@ -120,6 +120,7 @@ function RootLayoutNav() {
           <Stack.Screen name="heat-map-chart" options={{ headerShown: false }} />
           <Stack.Screen name="picks/[symbol]" options={{ headerShown: false }} />
           <Stack.Screen name="analysis/[symbol]" options={{ headerShown: false }} />
+          <Stack.Screen name="operation-fast-and-furious" options={{ headerShown: false }} />
         </Stack>
   );
 }
