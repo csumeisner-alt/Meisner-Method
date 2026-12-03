@@ -22,3 +22,9 @@ For historical AFTERBURNER 1 audits, use the user's explicit reconstruction conv
 **Why:** String-only handling erased the last processed session, which made an already initialized strategy report a history gap.
 
 **How to apply:** Any AFTERBURNER store read of calendar-only dates must accept both the driver's `Date` result and a date string.
+
+**Signal history ledger:** AFTERBURNER signal history is append-only. It was seeded from the 89 independently reconciled Stage 2 audit records (labeled as reconstructed historical audit records, not live notifications or executed trades). Live worker signals append to the same ledger with their real creation time and source; duplicates are blocked per strategy and confirmation session. Never update or delete ledger rows.
+
+**Why:** The user chose this ledger approach for the Stage 3 dashboard and required original audit values to stay unchanged.
+
+**How to apply:** Do not add startup DDL or force schema pushes for this table; the dev schema push showed an interactive destructive warning and was intentionally not forced. Stage 4 (notifications) needs explicit user approval before starting.
