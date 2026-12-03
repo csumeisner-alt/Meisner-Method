@@ -24,7 +24,6 @@ import { purgeExpiredEventArenaEntries } from "./lib/eventArenaRetention.js";
 import { prepareLightningRoundEvents } from "./routes/eventArenaRoutes.js";
 import { fetchYahooChartPrice } from "./lib/marketPrice.js";
 import { sendExpoPushRequest } from "./lib/expoPushRequest.js";
-import { sendExpoPushReceiptRequest } from "./lib/expoPushRequest.js";
 import { fetchAfterburnerHistory } from "./lib/afterburnerHistoryProvider.js";
 import {
   markAfterburnerDataUnavailable,
@@ -33,17 +32,11 @@ import {
 import { InvalidAfterburnerHistoryError } from "./lib/afterburnerV5.js";
 import {
   afterburnerHealthIssues,
-  classifyAfterburnerPushReceipt,
-  classifyAfterburnerPushTicket,
-  PostgresAfterburnerOutboxRepository,
   recordAfterburnerHealthIssue,
   resolveAfterburnerHealthIssue,
-  runAfterburnerNotificationDeliveryCycle,
   type AfterburnerHealthIssue,
-  type AfterburnerNotificationDelivery,
-  type AfterburnerPushOutcome,
-  type AfterburnerReceiptOutcome,
 } from "./lib/afterburnerNotificationStore.js";
+import { deliverAfterburnerNotifications } from "./lib/afterburnerNotificationDelivery.js";
 import { processDueLightningRoundOrders } from "./lib/lightningRoundExecution.js";
 import {
   runLightningRoundCompletionCycle,
@@ -296,42 +289,9 @@ async function recordAfterburnerHealthIssueSafely(issue: AfterburnerHealthIssue)
   }
 }
 
-async function sendAfterburnerPush(
-  delivery: AfterburnerNotificationDelivery,
-): Promise<AfterburnerPushOutcome> {
-  const response = await sendExpoPushRequest({
-    to: delivery.pushToken,
-    title: delivery.title,
-    body: delivery.body,
-    sound: "default",
-    priority: "high",
-    channelId: "afterburner-alerts",
-    collapseId: delivery.notificationId,
-    data: {
-      type: "afterburner-1",
-      notificationId: delivery.notificationId,
-      eventType: delivery.eventType,
-    },
-  });
-  const body = await response.json().catch(() => null);
-  return classifyAfterburnerPushTicket(response.ok, body, response.status);
-}
-
-async function checkAfterburnerReceipt(ticketId: string): Promise<AfterburnerReceiptOutcome> {
-  const response = await sendExpoPushReceiptRequest([ticketId]);
-  if (!response.ok) return { kind: "pending" };
-  const body = await response.json().catch(() => null) as any;
-  const receipt = body?.data?.[ticketId];
-  return classifyAfterburnerPushReceipt(receipt);
-}
-
 async function runAfterburnerNotificationCycle(): Promise<void> {
   try {
-    const stats = await runAfterburnerNotificationDeliveryCycle(
-      new PostgresAfterburnerOutboxRepository(pool),
-      sendAfterburnerPush,
-      checkAfterburnerReceipt,
-    );
+    const stats = await deliverAfterburnerNotifications(pool);
     if (stats.claimed || stats.delivered || stats.retried || stats.failed || stats.uncertain || stats.suppressed) {
       logger.info({ ...stats }, "[afterburner] notification outbox cycle processed");
     }

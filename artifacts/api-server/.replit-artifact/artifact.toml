@@ -43,11 +43,12 @@ run = "pnpm --filter @workspace/api-server run dev:worker"
 deploymentTarget = "reserved_vm"
 
 [services.production.run]
-args = ["node", "--enable-source-maps", "artifacts/api-server/dist/alert-worker.mjs"]
+args = ["node", "--enable-source-maps", "artifacts/api-server/dist/afterburner-monitor.mjs"]
 
 [services.production.run.env]
 PORT = "8099"
 NODE_ENV = "production"
+AFTERBURNER_WORKER_HEALTH_PORT = "8098"
 
 [services.production.health.startup]
 path = "/healthz"

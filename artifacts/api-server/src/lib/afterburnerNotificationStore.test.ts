@@ -222,9 +222,11 @@ test("health alerts open once per unresolved incident and can open again after r
 
   const unavailable = await recordAfterburnerHealthIssue(pool, "market_data_unavailable");
   const evaluationFailed = await recordAfterburnerHealthIssue(pool, "evaluation_failure");
+  const workerUnavailable = await recordAfterburnerHealthIssue(pool, "worker_unavailable");
   assert.equal(unavailable.opened, true);
   assert.equal(evaluationFailed.opened, true);
-  assert.equal(pool.enqueued, 4);
+  assert.equal(workerUnavailable.opened, true);
+  assert.equal(pool.enqueued, 5);
 });
 
 test("BUY and SELL transitions get one durable dispatch and accepted tickets are not resent after restart", async () => {

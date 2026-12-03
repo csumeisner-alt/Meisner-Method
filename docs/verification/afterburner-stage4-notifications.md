@@ -77,9 +77,19 @@ condition do not fan out more alerts. A successful healthy evaluation resolves
 incidents; a later recurrence gets a new incident ID. Unsent alerts for resolved
 incidents are suppressed. Recovery itself does not send a notification.
 
-The worker can report evaluation exceptions while it is running. A completely
-stopped worker or inaccessible database cannot send its own failure alert;
-external process monitoring is outside this implementation.
+The worker continues to report evaluation exceptions while it is running. Its
+existing `/healthz` endpoint is now polled by a separate monitor process in the
+same Reserved VM service. The service supervisor runs the worker as a child, so
+the monitor remains alive if that child exits. It checks once per minute, opens
+the persistent `worker_unavailable` incident after two consecutive failures,
+and resolves it only after two consecutive healthy responses. The monitor also
+drains the notification outbox while the worker is unavailable, respecting the
+existing health-alert preference. Recovery closes the incident but does not
+send a separate recovery push.
+
+The worker's five-minute V5 cadence and strategy rules are unchanged. Its health
+endpoint uses internal port 8098 by default; set
+`AFTERBURNER_WORKER_HEALTH_URL` if the service network requires another URL.
 
 ## Verification results
 

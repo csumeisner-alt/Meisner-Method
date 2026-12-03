@@ -19,7 +19,8 @@ export interface AfterburnerNotificationPreferences {
 export type AfterburnerHealthIssue =
   | "stale_data"
   | "market_data_unavailable"
-  | "evaluation_failure";
+  | "evaluation_failure"
+  | "worker_unavailable";
 
 const DEFAULT_PREFERENCES: AfterburnerNotificationPreferences = {
   signalsEnabled: false,
@@ -38,6 +39,10 @@ const HEALTH_COPY: Record<AfterburnerHealthIssue, { title: string; body: string 
   evaluation_failure: {
     title: "AFTERBURNER 1 · Evaluation issue",
     body: "The background strategy evaluation could not complete. No trade was placed; the worker will retry.",
+  },
+  worker_unavailable: {
+    title: "AFTERBURNER 1 · Worker unavailable",
+    body: "The AFTERBURNER background worker is not responding. New signals cannot be generated until it recovers.",
   },
 };
 
@@ -180,8 +185,8 @@ export async function resolveAfterburnerHealthIssue(
   db: Queryable,
   issue: AfterburnerHealthIssue,
   now: () => Date = () => new Date(),
-): Promise<void> {
-  await db.query(
+): Promise<boolean> {
+  const result = await db.query(
     `UPDATE afterburner_notification_health
         SET active = FALSE,
             resolved_at = $2::timestamptz,
@@ -190,6 +195,7 @@ export async function resolveAfterburnerHealthIssue(
         AND active = TRUE`,
     [issue, now().toISOString()],
   );
+  return result.rowCount === 1;
 }
 
 export function afterburnerHealthIssues(): AfterburnerHealthIssue[] {

@@ -35,7 +35,7 @@ export const afterburnerNotificationHealthTable = pgTable(
   (table) => [
     check(
       "afterburner_notification_health_type_check",
-      sql`${table.incidentType} IN ('stale_data', 'market_data_unavailable', 'evaluation_failure')`,
+      sql`${table.incidentType} IN ('stale_data', 'market_data_unavailable', 'evaluation_failure', 'worker_unavailable')`,
     ),
   ],
 );
@@ -84,7 +84,7 @@ export const afterburnerNotificationOutboxTable = pgTable(
     ),
     check(
       "afterburner_notification_event_check",
-      sql`${table.eventType} IN ('BUY', 'SELL', 'stale_data', 'market_data_unavailable', 'evaluation_failure')`,
+      sql`${table.eventType} IN ('BUY', 'SELL', 'stale_data', 'market_data_unavailable', 'evaluation_failure', 'worker_unavailable')`,
     ),
     check(
       "afterburner_notification_source_check",
@@ -93,7 +93,7 @@ export const afterburnerNotificationOutboxTable = pgTable(
         AND ${table.eventType} IN ('BUY', 'SELL'))
         OR (${table.category} = 'health' AND ${table.source} = 'health_monitor'
         AND ${table.signalId} IS NULL AND ${table.incidentId} IS NOT NULL
-        AND ${table.eventType} IN ('stale_data', 'market_data_unavailable', 'evaluation_failure'))`,
+        AND ${table.eventType} IN ('stale_data', 'market_data_unavailable', 'evaluation_failure', 'worker_unavailable'))`,
     ),
     check(
       "afterburner_notification_status_check",

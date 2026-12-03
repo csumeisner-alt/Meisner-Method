@@ -18,6 +18,7 @@ async function buildAll() {
     entryPoints: [
       path.resolve(artifactDir, "src/index.ts"),
       path.resolve(artifactDir, "src/alert-worker.ts"),
+      path.resolve(artifactDir, "src/afterburner-monitor.ts"),
     ],
     platform: "node",
     bundle: true,
