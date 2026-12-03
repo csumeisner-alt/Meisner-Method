@@ -27,4 +27,10 @@ For historical AFTERBURNER 1 audits, use the user's explicit reconstruction conv
 
 **Why:** The user chose this ledger approach for the Stage 3 dashboard and required original audit values to stay unchanged.
 
-**How to apply:** Do not add startup DDL or force schema pushes for this table; the dev schema push showed an interactive destructive warning and was intentionally not forced. Stage 4 (notifications) needs explicit user approval before starting.
+**How to apply:** Do not add startup DDL or force schema pushes for this table; the dev schema push showed an interactive destructive warning and was intentionally not forced.
+
+**Notification identity and delivery limits:** AFTERBURNER alerts are opt-in per anonymous installation, with separate signal and data-health categories. Reconstructed audit records and initialization must never generate signal alerts. Preserve at-most-once dispatch after ambiguous provider acceptance: retain unknown outcomes for review rather than automatically resending.
+
+**Why:** The user requires no duplicate transition alerts and no historical/bootstrap notifications. Expo cannot guarantee exactly-once delivery when the request response is lost; a stable collapse ID is not a provider idempotency guarantee.
+
+**How to apply:** Retry definitive transient non-delivery, preserve unresolved outcomes, and disclose that an accepted push receipt does not prove display on a phone. Do not silently change to at-least-once retries.

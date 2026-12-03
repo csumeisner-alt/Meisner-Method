@@ -77,6 +77,7 @@ type FakeOutboxRow = AfterburnerNotificationDelivery & {
 class FakeOutboxRepository implements AfterburnerOutboxRepository {
   rows = new Map<string, FakeOutboxRow>();
   disabled = new Set<string>();
+  disabledDevices = new Set<string>();
 
   add(row: Partial<FakeOutboxRow> & Pick<FakeOutboxRow, "notificationId" | "installationId" | "eventType">) {
     this.rows.set(row.notificationId, {
@@ -110,7 +111,8 @@ class FakeOutboxRepository implements AfterburnerOutboxRepository {
 
   async claimDue(limit: number) {
     const due = [...this.rows.values()]
-      .filter((row) => row.status === "pending" && row.nextAttemptAt <= Date.now() && !!row.pushToken)
+      .filter((row) => row.status === "pending" && row.nextAttemptAt <= Date.now()
+        && !!row.pushToken && !this.disabledDevices.has(row.installationId))
       .slice(0, limit);
     return due.map((row) => {
       row.status = "sending";
@@ -143,8 +145,8 @@ class FakeOutboxRepository implements AfterburnerOutboxRepository {
     } else if (outcome.kind === "uncertain") {
       row.status = "uncertain";
     } else {
-      row.status = "failed";
-      if (outcome.tokenInvalid) this.disabled.add(row.installationId);
+      row.status = outcome.tokenInvalid ? "pending" : "failed";
+      if (outcome.tokenInvalid) this.disabledDevices.add(row.installationId);
     }
   }
 
@@ -173,8 +175,8 @@ class FakeOutboxRepository implements AfterburnerOutboxRepository {
       row.expoTicketId = null;
       row.nextAttemptAt = nextAttemptAt.getTime();
     } else {
-      row.status = "failed";
-      if (outcome.tokenInvalid) this.disabled.add(row.installationId);
+      row.status = outcome.tokenInvalid ? "pending" : "failed";
+      if (outcome.tokenInvalid) this.disabledDevices.add(row.installationId);
     }
   }
 }
@@ -305,7 +307,7 @@ test("disabled preferences suppress queued alerts and a missing token keeps the 
   assert.equal(sent, 1);
 });
 
-test("expired tokens stop retries and transient receipt errors requeue safely", async () => {
+test("expired tokens pause delivery until registration returns and transient receipt errors are retryable", async () => {
   const expired = classifyAfterburnerPushTicket(true, {
     data: { status: "error", message: "Not registered", details: { error: "DeviceNotRegistered" } },
   });
@@ -328,7 +330,13 @@ test("expired tokens stop retries and transient receipt errors requeue safely", 
   repository.add({ notificationId: "expired-1", installationId: "device-expired", eventType: "BUY" });
   const stats = await runCycle(repository, async () => expired);
   assert.equal(stats.failed, 1);
-  assert.equal(repository.rows.get("expired-1")?.status, "failed");
-  assert.equal(repository.disabled.has("device-expired"), true);
+  assert.equal(repository.rows.get("expired-1")?.status, "pending");
+  assert.equal(repository.disabledDevices.has("device-expired"), true);
+  let sends = 0;
+  await runCycle(repository, async () => { sends++; return accepted("renewed-ticket"); });
+  assert.equal(sends, 0);
+  repository.disabledDevices.delete("device-expired");
+  await runCycle(repository, async () => { sends++; return accepted("renewed-ticket"); });
+  assert.equal(sends, 1);
 });
 

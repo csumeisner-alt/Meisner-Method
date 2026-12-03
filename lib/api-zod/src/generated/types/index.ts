@@ -120,6 +120,7 @@ export * from './deviceTransferBundle';
 export * from './deviceTransferBundleCategoriesItem';
 export * from './deviceTransferBundleCategoriesItemData';
 export * from './deviceTransferBundleVersion';
+export * from './disableNotificationDeviceBody';
 export * from './etfAnalysis';
 export * from './etfAnalysisResult';
 export * from './etfAnalysisResultAssetType';

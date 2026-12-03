@@ -68,13 +68,13 @@ export function createNotificationAlertRouter(
       return;
     }
     try {
-      const result = await db.query(
+      await db.query(
         `UPDATE push_devices
             SET enabled = FALSE, updated_at = NOW()
           WHERE installation_id = $1`,
         [installationId],
       );
-      res.json({ ok: true, updated: Number(result.rowCount ?? 0) > 0 });
+      res.json({ ok: true });
     } catch (e: any) {
       res.status(500).json({ error: e.message });
     }

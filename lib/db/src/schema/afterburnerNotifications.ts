@@ -58,6 +58,7 @@ export const afterburnerNotificationOutboxTable = pgTable(
     claimToken: text("claim_token"),
     claimedAt: timestamp("claimed_at", { withTimezone: true }),
     deliveryStartedAt: timestamp("delivery_started_at", { withTimezone: true }),
+    attemptedPushToken: text("attempted_push_token"),
     expoTicketId: text("expo_ticket_id"),
     nextReceiptCheckAt: timestamp("next_receipt_check_at", { withTimezone: true }),
     lastError: text("last_error"),

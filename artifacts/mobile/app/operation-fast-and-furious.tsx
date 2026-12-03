@@ -100,6 +100,7 @@ export default function OperationFastAndFuriousScreen() {
   const [notificationPreferencesStatus, setNotificationPreferencesStatus] = useState<'available' | 'unavailable'>('unavailable');
   const [notificationSaving, setNotificationSaving] = useState(false);
   const [notificationError, setNotificationError] = useState('');
+  const notificationMutationVersionRef = useRef(0);
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -122,6 +123,7 @@ export default function OperationFastAndFuriousScreen() {
     refreshBusyRef.current = true;
     setRefreshing(true);
     setError('');
+    const notificationVersion = notificationMutationVersionRef.current;
     try {
       const response = await fetchDashboard({ data: { pin: pinValue } });
       setQuotes(response.quotes);
@@ -129,8 +131,10 @@ export default function OperationFastAndFuriousScreen() {
       setChartStatus(response.chartStatus);
       setChartPoints(response.chartPoints);
       setSignalHistory(response.signalHistory);
-      setNotificationPreferences(response.notificationPreferences);
-      setNotificationPreferencesStatus(response.notificationPreferencesStatus);
+      if (notificationMutationVersionRef.current === notificationVersion) {
+        setNotificationPreferences(response.notificationPreferences);
+        setNotificationPreferencesStatus(response.notificationPreferencesStatus);
+      }
       const latestObservation = response.quotes
         .map((quote) => quote.observedAt)
         .filter((value): value is string => value != null)
@@ -172,6 +176,7 @@ export default function OperationFastAndFuriousScreen() {
     enabled: boolean,
   ) => {
     if (notificationSaving || !authorized || !installationId || pin.length !== 4) return;
+    notificationMutationVersionRef.current += 1;
     setNotificationError('');
     setNotificationSaving(true);
     try {
@@ -197,8 +202,9 @@ export default function OperationFastAndFuriousScreen() {
       setNotificationPreferences(response.preferences);
       setNotificationPreferencesStatus('available');
     } catch {
-      setNotificationError('Could not save notification settings. Your previous settings are unchanged.');
+      setNotificationError('Could not confirm notification settings. Refresh the dashboard before trying again.');
     } finally {
+      notificationMutationVersionRef.current += 1;
       setNotificationSaving(false);
     }
   }, [

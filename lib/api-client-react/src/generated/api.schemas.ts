@@ -2646,6 +2646,15 @@ export type RestoreDeviceTransferAlerts200 = {
   alerts: DeviceTransferAlert[];
 };
 
+export type DisableNotificationDeviceBody = {
+  /**
+     * @minLength 12
+     * @maxLength 128
+     */
+  installationId: string;
+  enabled: false;
+};
+
 export type RegisterNotificationDeviceBodyPlatform = typeof RegisterNotificationDeviceBodyPlatform[keyof typeof RegisterNotificationDeviceBodyPlatform];
 
 

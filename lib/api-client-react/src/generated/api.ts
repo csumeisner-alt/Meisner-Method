@@ -38,6 +38,7 @@ import type {
   DeleteEventArenaLeaderboardEntry200,
   DeleteEventArenaLeaderboardEntryParams,
   DeleteNotificationAlertParams,
+  DisableNotificationDeviceBody,
   EventArenaCashNotificationsResponse,
   EventArenaCashTransferRequest,
   EventArenaCashTransferResponse,
@@ -1887,6 +1888,77 @@ export const useRestoreDeviceTransferAlerts = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getRestoreDeviceTransferAlertsMutationOptions(options));
+    }
+
+export const getDisableNotificationDeviceUrl = () => {
+
+
+
+
+  return `/api/notifications/device`
+}
+
+/**
+ * @summary Disable push delivery after device permission is revoked
+ */
+export const disableNotificationDevice = async (disableNotificationDeviceBody: DisableNotificationDeviceBody, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getDisableNotificationDeviceUrl(),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(disableNotificationDeviceBody)
+  }
+);}
+
+
+
+
+
+export const getDisableNotificationDeviceMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disableNotificationDevice>>, TError,{data: BodyType<DisableNotificationDeviceBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof disableNotificationDevice>>, TError,{data: BodyType<DisableNotificationDeviceBody>}, TContext> => {
+
+const mutationKey = ['disableNotificationDevice'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof disableNotificationDevice>>, {data: BodyType<DisableNotificationDeviceBody>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  disableNotificationDevice(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DisableNotificationDeviceMutationResult = NonNullable<Awaited<ReturnType<typeof disableNotificationDevice>>>
+    export type DisableNotificationDeviceMutationBody = BodyType<DisableNotificationDeviceBody>
+    export type DisableNotificationDeviceMutationError = ErrorType<void>
+
+    /**
+ * @summary Disable push delivery after device permission is revoked
+ */
+export const useDisableNotificationDevice = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disableNotificationDevice>>, TError,{data: BodyType<DisableNotificationDeviceBody>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof disableNotificationDevice>>,
+        TError,
+        {data: BodyType<DisableNotificationDeviceBody>},
+        TContext
+      > => {
+      return useMutation(getDisableNotificationDeviceMutationOptions(options));
     }
 
 export const getRegisterNotificationDeviceUrl = () => {

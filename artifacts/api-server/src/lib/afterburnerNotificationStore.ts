@@ -97,17 +97,23 @@ export async function enqueueAfterburnerSignalNotifications(
     ? "AFTERBURNER 1 · BUY confirmed"
     : "AFTERBURNER 1 · SELL confirmed";
   const body = signal.type === "BUY"
-    ? "V5 recommends 100% SPXL instead of 100% VOO. Reference execution: the next trading session open. This is not an executed trade."
-    : "V5 recommends 100% VOO instead of 100% SPXL. Reference execution: the next trading session open. This is not an executed trade.";
+    ? `Confirmed ${signal.confirmationSession}: SELL 100% VOO; BUY 100% SPXL. Suggested execution: ${signal.executionSession} open. Recommendation only; no trade executed.`
+    : `Confirmed ${signal.confirmationSession}: SELL 100% SPXL; BUY 100% VOO. Suggested execution: ${signal.executionSession} open. Recommendation only; no trade executed.`;
   await db.query(
     `INSERT INTO afterburner_notification_outbox
        (notification_id, installation_id, category, event_type, signal_id,
         title, body, source, status, next_attempt_at, created_at, updated_at)
-     SELECT 'signal:' || $1::text || ':' || preferences.installation_id,
-            preferences.installation_id, 'signal', $2, $1,
+     SELECT 'signal:' || ($1::integer)::text || ':' || preferences.installation_id,
+            preferences.installation_id, 'signal', $2, $1::integer,
             $3, $4, 'live_worker', 'pending', NOW(), NOW(), NOW()
        FROM afterburner_notification_preferences AS preferences
       WHERE preferences.signals_enabled = TRUE
+        AND EXISTS (
+          SELECT 1 FROM afterburner_signal_history AS signal
+           WHERE signal.signal_id = $1::integer
+             AND signal.source = 'live_worker'
+             AND signal.signal_type = $2
+        )
      ON CONFLICT DO NOTHING`,
     [signalId, signal.type, title, body],
   );
@@ -220,6 +226,9 @@ export function classifyAfterburnerPushTicket(
   body: any,
   httpStatus = 0,
 ): AfterburnerPushOutcome {
+  if (!responseOk && httpStatus === 429) {
+    return { kind: "retryable", reason: "Expo rejected the request because its rate limit was exceeded." };
+  }
   if (!responseOk) {
     return {
       kind: "uncertain",
@@ -238,7 +247,7 @@ export function classifyAfterburnerPushTicket(
   if (code === "DeviceNotRegistered") {
     return { kind: "permanent", reason, tokenInvalid: true };
   }
-  if (code === "MessageRateExceeded" || code === "ServiceUnavailable") {
+  if (code === "MessageRateExceeded" || code === "ServiceUnavailable" || code === "InvalidCredentials") {
     return { kind: "retryable", reason };
   }
   if (ticket.status === "error") return { kind: "permanent", reason };
@@ -254,7 +263,7 @@ export function classifyAfterburnerPushReceipt(receipt: any): AfterburnerReceipt
   if (code === "DeviceNotRegistered") {
     return { kind: "permanent", reason, tokenInvalid: true };
   }
-  if (code === "MessageRateExceeded" || code === "ServiceUnavailable") {
+  if (code === "MessageRateExceeded" || code === "ServiceUnavailable" || code === "InvalidCredentials") {
     return { kind: "retryable", reason };
   }
   return { kind: "permanent", reason };
@@ -396,7 +405,8 @@ export class PostgresAfterburnerOutboxRepository implements AfterburnerOutboxRep
       `UPDATE afterburner_notification_outbox AS outbox
           SET status = 'suppressed',
               updated_at = NOW()
-        WHERE outbox.status IN ('pending', 'sending')
+        WHERE (outbox.status = 'pending'
+          OR (outbox.status = 'sending' AND outbox.delivery_started_at IS NULL))
           AND (
             (outbox.category = 'signal' AND NOT EXISTS (
               SELECT 1 FROM afterburner_notification_preferences AS preferences
@@ -408,11 +418,10 @@ export class PostgresAfterburnerOutboxRepository implements AfterburnerOutboxRep
                WHERE preferences.installation_id = outbox.installation_id
                  AND preferences.health_enabled = TRUE
             ))
-            OR EXISTS (
-              SELECT 1 FROM push_devices AS device
-               WHERE device.installation_id = outbox.installation_id
-                 AND device.enabled = FALSE
-            )
+            OR (outbox.category = 'health' AND NOT EXISTS (
+              SELECT 1 FROM afterburner_notification_health AS health
+               WHERE health.incident_id = outbox.incident_id AND health.active = TRUE
+            ))
           )`,
     );
     return Number(result.rowCount ?? 0);
@@ -446,6 +455,7 @@ export class PostgresAfterburnerOutboxRepository implements AfterburnerOutboxRep
               claim_token = $2,
               claimed_at = NOW(),
               delivery_started_at = NULL,
+              attempted_push_token = device.expo_push_token,
               updated_at = NOW()
          FROM candidates, push_devices AS device
         WHERE outbox.notification_id = candidates.notification_id
@@ -473,12 +483,26 @@ export class PostgresAfterburnerOutboxRepository implements AfterburnerOutboxRep
 
   async markDeliveryStarted(notificationId: string, claimToken: string): Promise<boolean> {
     const result = await this.db.query(
-      `UPDATE afterburner_notification_outbox
+      `UPDATE afterburner_notification_outbox AS outbox
           SET delivery_started_at = NOW(), updated_at = NOW()
         WHERE notification_id = $1
           AND claim_token = $2
           AND status = 'sending'
-          AND delivery_started_at IS NULL`,
+          AND delivery_started_at IS NULL
+          AND EXISTS (
+            SELECT 1 FROM push_devices AS device
+             WHERE device.installation_id = outbox.installation_id AND device.enabled = TRUE
+          )
+          AND EXISTS (
+            SELECT 1 FROM afterburner_notification_preferences AS preferences
+             WHERE preferences.installation_id = outbox.installation_id
+               AND ((outbox.category = 'signal' AND preferences.signals_enabled = TRUE)
+                 OR (outbox.category = 'health' AND preferences.health_enabled = TRUE))
+          )
+          AND (outbox.category <> 'health' OR EXISTS (
+            SELECT 1 FROM afterburner_notification_health AS health
+             WHERE health.incident_id = outbox.incident_id AND health.active = TRUE
+          ))`,
       [notificationId, claimToken],
     );
     return result.rowCount === 1;
@@ -495,7 +519,7 @@ export class PostgresAfterburnerOutboxRepository implements AfterburnerOutboxRep
       : outcome.kind === "retryable"
         ? "pending"
         : outcome.kind === "permanent"
-          ? "failed"
+          ? outcome.tokenInvalid ? "pending" : "failed"
           : "uncertain";
     const ticketId = outcome.kind === "accepted" ? outcome.ticketId : null;
     const keepStarted = outcome.kind === "uncertain";
@@ -530,7 +554,10 @@ export class PostgresAfterburnerOutboxRepository implements AfterburnerOutboxRep
             SET enabled = FALSE, updated_at = NOW()
           WHERE installation_id = (
             SELECT installation_id FROM afterburner_notification_outbox WHERE notification_id = $1
-          )`,
+          )
+            AND expo_push_token = (
+              SELECT attempted_push_token FROM afterburner_notification_outbox WHERE notification_id = $1
+            )`,
         [notificationId],
       );
     }
@@ -601,12 +628,15 @@ export class PostgresAfterburnerOutboxRepository implements AfterburnerOutboxRep
     }
     await this.db.query(
       `UPDATE afterburner_notification_outbox
-          SET status = 'failed',
+          SET status = $4,
               next_receipt_check_at = NULL,
+              expo_ticket_id = NULL,
+              delivery_started_at = NULL,
+              next_attempt_at = $5::timestamptz,
               last_error = $3,
               updated_at = NOW()
         WHERE notification_id = $1 AND expo_ticket_id = $2 AND status = 'accepted'`,
-      [notificationId, ticketId, outcome.reason],
+      [notificationId, ticketId, outcome.reason, outcome.tokenInvalid ? "pending" : "failed", nextAttemptAt.toISOString()],
     );
     if (outcome.tokenInvalid) {
       await this.db.query(
@@ -614,7 +644,10 @@ export class PostgresAfterburnerOutboxRepository implements AfterburnerOutboxRep
             SET enabled = FALSE, updated_at = NOW()
           WHERE installation_id = (
             SELECT installation_id FROM afterburner_notification_outbox WHERE notification_id = $1
-          )`,
+          )
+            AND expo_push_token = (
+              SELECT attempted_push_token FROM afterburner_notification_outbox WHERE notification_id = $1
+            )`,
         [notificationId],
       );
     }

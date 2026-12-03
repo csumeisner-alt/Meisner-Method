@@ -755,6 +755,23 @@ paths:
         "404": { description: Transfer code was not found }
         "409": { description: Transfer code was not redeemed by this phone }
   /notifications/device:
+    patch:
+      operationId: disableNotificationDevice
+      summary: Disable push delivery after device permission is revoked
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [installationId, enabled]
+              properties:
+                installationId: { type: string, minLength: 12, maxLength: 128 }
+                enabled: { type: boolean, enum: [false] }
+      responses:
+        "200": { description: Device delivery disabled }
+        "400": { description: Invalid installation or enabled value }
+        "500": { description: Device delivery could not be disabled }
     post:
       operationId: registerNotificationDevice
       summary: Register this installation's push notification address

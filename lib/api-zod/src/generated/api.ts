@@ -936,6 +936,22 @@ export const RestoreDeviceTransferAlertsResponse = zod.object({
 
 
 /**
+ * @summary Disable push delivery after device permission is revoked
+ */
+export const disableNotificationDeviceBodyInstallationIdMin = 12;
+export const disableNotificationDeviceBodyInstallationIdMax = 128;
+
+
+
+export const DisableNotificationDeviceBody = zod.object({
+  "installationId": zod.string().min(disableNotificationDeviceBodyInstallationIdMin).max(disableNotificationDeviceBodyInstallationIdMax),
+  "enabled": zod.literal(false)
+})
+
+export const DisableNotificationDeviceResponse = zod.unknown()
+
+
+/**
  * @summary Register this installation's push notification address
  */
 export const registerNotificationDeviceBodyInstallationIdMin = 12;
