@@ -2968,10 +2968,10 @@ test("Lightning leaderboard refreshes ranked participants from server fills and 
     return { rows: [] };
   }, async (baseUrl) => {
     const readLeaderboard = async () => {
-      const response = await fetch(`${baseUrl}/event-arena/${lightningEventId}/leaderboard`, {
-        headers: { "x-event-arena-installation-id": participantIds[0] },
-      });
+      // A guest viewer needs neither login nor any participant's device header.
+      const response = await fetch(`${baseUrl}/event-arena/${lightningEventId}/leaderboard`);
       assert.equal(response.status, 200);
+      assert.equal(response.headers.get("cache-control"), "no-store");
       return await response.json() as any;
     };
     const firstRefresh = await readLeaderboard();
@@ -2991,7 +2991,7 @@ test("Lightning leaderboard refreshes ranked participants from server fills and 
       ["NVDA", 2_400, "stock"],
     ]);
     assert.equal(firstRefresh.entries[0].updatedAt, "2026-11-27T14:35:00.000Z");
-    assert.equal(firstRefresh.entries[1].isCurrentUser, true);
+    assert.equal(firstRefresh.entries[1].isCurrentUser, false);
     assert.deepEqual(firstRefresh.registrations, []);
     assert.equal(JSON.stringify(firstRefresh).includes(participantIds[0]), false);
     assert.equal(JSON.stringify(firstRefresh).includes(participantIds[1]), false);
@@ -3029,6 +3029,7 @@ test("Lightning leaderboard refreshes ranked participants from server fills and 
       ["NVDA", 1_000],
     ]);
     assert.equal(secondRefresh.entries[1].scoreSource, "server");
+    assert.ok(secondRefresh.entries.every((entry: any) => entry.isCurrentUser === false));
 
     currentPrices = { AAPL: 130 };
     currentTime = Date.parse("2026-11-27T14:41:00.000Z");
@@ -3213,7 +3214,7 @@ test("regular leaderboards revalue every participant from private event snapshot
   assert.equal(firstRefresh.entries[0].scoreSource, "server");
   assert.equal(firstRefresh.entries[0].holdings[0].marketValue, 20_000);
   assert.equal(firstRefresh.entries[0].holdings[0].allocationPercent, 20);
-  assert.equal(firstRefresh.entries[0].updatedAt, "2026-11-18T16:00:00.000Z");
+  assert.equal(firstRefresh.entries[0].updatedAt, "2026-11-18T17:00:00.000Z");
   assert.equal(JSON.stringify(firstRefresh).includes('"shares"'), false);
   assert.equal(JSON.stringify(firstRefresh).includes("valuation_snapshot"), false);
 
@@ -3224,6 +3225,9 @@ test("regular leaderboards revalue every participant from private event snapshot
   assert.deepEqual(nextRefresh.entries.map((entry: any) => entry.alias), ["Beta", "Alpha"]);
   assert.equal(nextRefresh.entries[0].equity, 100_000);
   assert.equal(nextRefresh.entries[0].scoreSource, "server");
+  assert.equal(nextRefresh.entries[0].updatedAt, "2026-11-18T17:02:00.000Z");
+  // Neither participant uploaded or signed in between these anonymous reads.
+  assert.ok(nextRefresh.entries.every((entry: any) => entry.isCurrentUser === false));
 
   const quoteUnavailable = await readLeaderboard(
     { ALPHA: 0, BETA: 200 },
@@ -3233,6 +3237,51 @@ test("regular leaderboards revalue every participant from private event snapshot
   assert.equal(alphaFallback.equity, 99_000);
   assert.equal(alphaFallback.scoreSource, "participant");
   assert.equal(alphaFallback.updatedAt, "2026-11-18T16:00:00.000Z");
+});
+
+test("cash-only legacy registrations stay current without an owner upload, but missing held positions never become live", async () => {
+  const updatedAt = new Date("2026-11-18T14:00:00.000Z");
+  const rows = [
+    {
+      installation_id: "cash-only-participant-1234",
+      participant_token: "cash-only-public-token-1234",
+      alias: "Cash only",
+      start_equity: 100_000,
+      equity: 100_000,
+      cash_balance: 100_000,
+      trade_count: 0,
+      holdings: [],
+      valuation_snapshot: null,
+      updated_at: updatedAt,
+    },
+    {
+      installation_id: "missing-snapshot-participant-1234",
+      participant_token: "missing-snapshot-public-token-1234",
+      alias: "Missing positions",
+      start_equity: 100_000,
+      equity: 100_000,
+      cash_balance: 90_000,
+      trade_count: 1,
+      holdings: [{ symbol: "UNPRICED", companyName: "Unpriced", side: "long", allocationPercent: 10 }],
+      valuation_snapshot: null,
+      updated_at: updatedAt,
+    },
+  ];
+  await withApi(async (sql) => ({
+    rows: sql.includes("FROM event_arena_leaderboard_entries") ? rows : [],
+  }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/event-arena/${eventId}/leaderboard`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const body = await response.json() as any;
+    const cash = body.entries.find((entry: any) => entry.alias === "Cash only");
+    assert.equal(cash.scoreSource, "server");
+    assert.equal(cash.equity, 100_000);
+    assert.equal(cash.updatedAt, "2026-11-18T17:00:00.000Z");
+    const missing = body.entries.find((entry: any) => entry.alias === "Missing positions");
+    assert.equal(missing.scoreSource, "participant");
+    assert.equal(missing.updatedAt, updatedAt.toISOString());
+  }, Date.parse("2026-11-18T17:00:00.000Z"));
 });
 
 test("leaderboard response is event-scoped and does not expose installation IDs or trade details", async () => {

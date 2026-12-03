@@ -43,6 +43,11 @@ export function buildPreStartEventArenaScore(input: PreStartEventArenaScoreInput
     returnPercent: 0,
     tradeCount: 0,
     holdings: [] as Array<never>,
+    valuationSnapshot: {
+      unsettledCash: 0,
+      shortCollateral: 0,
+      positions: [] as Array<never>,
+    },
   };
 }
 

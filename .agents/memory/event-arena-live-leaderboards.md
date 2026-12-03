@@ -14,3 +14,9 @@ description: Product expectations and privacy boundaries for refreshing opted-in
 **Why:** Aliases can change between worker refreshes, which must not make tied participants appear to pass each other in saved history.
 
 **How to apply:** Keep the active-history and final-result ranking queries aligned, and never expose the private identifier as part of public leaderboard data.
+
+**Rule:** A server-revalued portfolio's score freshness follows the quote observation time, not its owner's last portfolio upload. An unchanged position snapshot remains usable while its owner is offline.
+
+**Why:** Dating fresh server valuations by old uploads made current regular-event scores appear stale until participants reopened the app.
+
+**How to apply:** Preserve real quote-cache ages and stale fallbacks; never relabel an unavailable valuation as live just because a viewer refreshed.

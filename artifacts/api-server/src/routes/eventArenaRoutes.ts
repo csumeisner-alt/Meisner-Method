@@ -1482,6 +1482,8 @@ export function createEventArenaRouter(
   });
 
   router.get("/event-arena/:eventId/leaderboard", requireSchema, async (req: any, res: any) => {
+    // Standings are revalued for every viewer, not cached until an owner uploads.
+    res.set("Cache-Control", "no-store");
     if (rejectInvalidRegularEventCalendar(res)) return;
     const expectedWindow = expectedScheduledEventWindow(req.params.eventId);
     if (!expectedWindow) {
@@ -1698,6 +1700,24 @@ export function createEventArenaRouter(
         for (const row of rows) {
           const snapshot = parseEventArenaValuationSnapshot(row.valuation_snapshot);
           if (snapshot) snapshotsByInstallation.set(String(row.installation_id), snapshot);
+          // Older pre-start registrations omitted a snapshot. Only a fully
+          // cash-backed, zero-trade entry can safely be valued without one.
+          else if (
+            row.valuation_snapshot == null
+            && row.trade_count != null
+            && Number(row.trade_count) === 0
+            && Array.isArray(row.holdings)
+            && row.holdings.length === 0
+            && Number.isFinite(Number(row.cash_balance))
+            && Number(row.cash_balance) >= 0
+            && Number(row.equity) === Number(row.cash_balance)
+          ) {
+            snapshotsByInstallation.set(String(row.installation_id), {
+              unsettledCash: 0,
+              shortCollateral: 0,
+              positions: [],
+            });
+          }
         }
         const valuationSymbols = [...new Set([...snapshotsByInstallation.values()].flatMap((snapshot) =>
           snapshot.positions.map((position) => position.symbol),
@@ -1748,19 +1768,15 @@ export function createEventArenaRouter(
           const quoteObservedAtMs = priceTimes.length > 0
             ? Math.min(...priceTimes.filter((value): value is number => value != null))
             : now();
-          const snapshotUpdatedAtMs = row.valuation_snapshot_updated_at instanceof Date
-            ? row.valuation_snapshot_updated_at.getTime()
-            : Date.parse(row.valuation_snapshot_updated_at);
-          const observedAtMs = Number.isFinite(snapshotUpdatedAtMs)
-            ? Math.min(snapshotUpdatedAtMs, quoteObservedAtMs)
-            : quoteObservedAtMs;
           return {
             ...row,
             score_source: "server",
             equity,
             return_percent: ((equity - Number(row.start_equity)) / Number(row.start_equity)) * 100,
             holdings,
-            updated_at: new Date(observedAtMs),
+            // Position quantities remain valid while their owner is offline.
+            // Freshness here describes this valuation, not the last portfolio upload.
+            updated_at: new Date(quoteObservedAtMs),
           };
         });
       }

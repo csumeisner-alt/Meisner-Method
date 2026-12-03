@@ -69,6 +69,11 @@ test('pre-start registration publishes a zero-return score without creating the 
     returnPercent: 0,
     tradeCount: 0,
     holdings: [],
+    valuationSnapshot: {
+      unsettledCash: 0,
+      shortCollateral: 0,
+      positions: [],
+    },
   });
 });
 
