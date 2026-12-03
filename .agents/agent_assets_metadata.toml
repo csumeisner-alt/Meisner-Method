@@ -169,3 +169,17 @@ mtime_ms = 1796332536238
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:58965f84-f5cd-468c-aef9-3a6e5e38a00c/68b68a9d-70ae-4acd-81ba-e31cda489ccb/04e98741-8c5f-404a-9666-cbeed4a323d9"
 storage_version_token = "1796332942727240"
 content_type = "image/png"
+
+[[outputs]]
+id = "z_bZuyNiCvvoQcvoKk-3j"
+uri = "file://docs/verification/afterburner-stage5a-production-readiness.md"
+type = "text"
+title = "AFTERBURNER Stage 5A readiness report"
+description = "Security remediation, worker recovery verification, immutable-history assessment, exact test results, and the production migration review plan."
+logical_id = "887292b0-2a87-4fb8-91c7-e04136d5a954"
+content_hash = "sha256:2c30206d21a70c34cc6600d418a6b1ba92d35042b31e6a0b430de1f7a7247825"
+size = 14968
+mtime_ms = 1796339069673
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:58965f84-f5cd-468c-aef9-3a6e5e38a00c/887292b0-2a87-4fb8-91c7-e04136d5a954/01e6e454-9cd7-4c05-82d5-44d3bef45163"
+storage_version_token = "1796339106187072"
+content_type = "text/markdown"

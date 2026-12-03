@@ -13,6 +13,7 @@ import type {
   AfterburnerNotificationDeliveryStatus,
   AfterburnerNotificationPreferences,
 } from "../lib/afterburnerNotificationStore.ts";
+import { advancePinBuckets } from "../lib/afterburnerPinSecurity.ts";
 
 const CLIENT_ID = "test-installation-12345";
 const DEFAULT_NOW = () => Date.parse("2026-12-03T16:00:00.000Z");
@@ -126,6 +127,9 @@ async function withApi(
   const app = express();
   app.use(express.json());
   const storedPreferences = new Map<string, AfterburnerNotificationPreferences>();
+  // Route tests isolate storage; PostgreSQL concurrency/restart tests exercise
+  // the real authorizer separately.
+  const buckets = new Map<string, { failures: number; windowStartedAt: number; lockedUntil: number }>();
   app.use(createOperationFastAndFuriousRouter(
     fetchPrice,
     getExpectedPin,
@@ -142,6 +146,14 @@ async function withApi(
       return preferences;
     }),
     getNotificationDeliveryStatus,
+    async (network, correct) => {
+      const keys = ["global", network];
+      const outcome = advancePinBuckets(keys.map((key) => buckets.get(key) ?? {
+        failures: 0, windowStartedAt: now(), lockedUntil: 0,
+      }), now(), correct);
+      outcome.buckets.forEach((bucket, index) => buckets.set(keys[index]!, bucket));
+      return outcome.decision;
+    },
   ));
   const server = app.listen(0);
   await once(server, "listening");
@@ -613,16 +625,16 @@ test("one unavailable fund quote is reported without inventing a price", async (
   });
 });
 
-test("anonymous clients are independently throttled without requiring accounts", async () => {
+test("rotating installation IDs and spoofed forwarding headers cannot bypass network lockout", async () => {
   await withApi(async () => 500, () => "7373", async (baseUrl) => {
     const sendPin = (pin: string, clientId: string) => fetch(`${baseUrl}/operation-fast-and-furious/dashboard`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-operation-client-id": clientId },
+      headers: { "content-type": "application/json", "x-operation-client-id": clientId, "x-forwarded-for": `198.51.100.${clientId.endsWith("0") ? 1 : 2}` },
       body: JSON.stringify({ pin }),
     });
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      assert.equal((await sendPin("0000", CLIENT_ID)).status, 401);
+      assert.equal((await sendPin("0000", `${CLIENT_ID}-${attempt}`)).status, 401);
     }
-    assert.equal((await sendPin("7373", "another-installation-67890")).status, 200);
+    assert.equal((await sendPin("7373", "another-installation-67890")).status, 429);
   });
 });

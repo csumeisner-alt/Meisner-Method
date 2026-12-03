@@ -31,12 +31,16 @@ export function createAfterburnerWorkerLivenessMonitor({
   resolveIncident,
   requiredFailures = REQUIRED_CONSECUTIVE_FAILURES,
   requiredSuccesses = REQUIRED_CONSECUTIVE_SUCCESSES,
+  onConfirmedFailure = async () => {},
+  onRecovery = async () => {},
 }: {
-  checkHealth: () => Promise<boolean>;
+  checkHealth: () => Promise<boolean | null>;
   openIncident: () => Promise<void>;
   resolveIncident: () => Promise<void>;
   requiredFailures?: number;
   requiredSuccesses?: number;
+  onConfirmedFailure?: () => Promise<void>;
+  onRecovery?: () => Promise<void>;
 }) {
   let failureCount = 0;
   let successCount = 0;
@@ -45,11 +49,17 @@ export function createAfterburnerWorkerLivenessMonitor({
 
   return {
     async check(): Promise<MonitorOutcome> {
-      let healthy = false;
+      let healthy: boolean | null = false;
       try {
         healthy = await checkHealth();
       } catch {
         healthy = false;
+      }
+      // A responsive worker in its bounded startup grace is neither an outage
+      // nor a verified recovery. Do not close an existing incident prematurely.
+      if (healthy === null) {
+        successCount = 0;
+        return "waiting";
       }
 
       if (!healthy) {
@@ -57,6 +67,8 @@ export function createAfterburnerWorkerLivenessMonitor({
         successCount = 0;
         recoveryApplied = false;
         if (failureCount < requiredFailures) return "waiting";
+        // Recovery must not depend on PostgreSQL being reachable.
+        await onConfirmedFailure();
         if (outageRecorded) return "outage_confirmed";
         await openIncident();
         outageRecorded = true;
@@ -69,6 +81,7 @@ export function createAfterburnerWorkerLivenessMonitor({
       // Resolve even after this monitor process restarts: the active incident
       // may have been opened by an earlier API instance.
       await resolveIncident();
+      await onRecovery();
       outageRecorded = false;
       recoveryApplied = true;
       return "recovered";
@@ -79,23 +92,28 @@ export function createAfterburnerWorkerLivenessMonitor({
 export async function checkAfterburnerWorkerHealth(
   healthUrl = HEALTH_URL,
   fetchImpl: typeof fetch = fetch,
-): Promise<boolean> {
+): Promise<boolean | null> {
   const response = await fetchImpl(healthUrl, {
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     headers: { Accept: "application/json" },
   });
   if (!response.ok) return false;
   const body = await response.json().catch(() => null) as any;
-  return body?.ok === true && body?.service === "alert-worker";
+  if (body?.ok !== true || body?.service !== "alert-worker") return false;
+  if (body.lastCycleCompletedAt === null) return null;
+  return typeof body.lastCycleCompletedAt === "number" && Number.isFinite(body.lastCycleCompletedAt);
 }
 
 export function startAfterburnerWorkerMonitor(
   db: PoolLike,
   monitorLogger: MonitorLogger = defaultLogger,
+  recovery: { requestRestart: () => void; markRecovered: () => void } | undefined = undefined,
 ): () => void {
   let pollRunning = false;
   const monitor = createAfterburnerWorkerLivenessMonitor({
     checkHealth: () => checkAfterburnerWorkerHealth(),
+    onConfirmedFailure: async () => { recovery?.requestRestart(); },
+    onRecovery: async () => { recovery?.markRecovered(); },
     openIncident: async () => {
       const result = await recordAfterburnerHealthIssue(db, ISSUE);
       if (result.opened) {

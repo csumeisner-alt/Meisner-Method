@@ -34,3 +34,15 @@ For historical AFTERBURNER 1 audits, use the user's explicit reconstruction conv
 **Why:** The user requires no duplicate transition alerts and no historical/bootstrap notifications. Expo cannot guarantee exactly-once delivery when the request response is lost; a stable collapse ID is not a provider idempotency guarantee.
 
 **How to apply:** Retry definitive transient non-delivery, preserve unresolved outcomes, and disclose that an accepted push receipt does not prove display on a phone. Do not silently change to at-least-once retries.
+
+**Ingress trust for the shared PIN:** Do not guess trusted reverse-proxy ranges
+or trust the leftmost forwarding header to identify a caller.
+
+**Why:** Replit's documentation did not establish a client-IP forwarding
+contract or stable proxy ranges during the security review. A caller-controlled
+address would restore the PIN-rotation bypass; conservatively grouping proxy
+traffic can instead cause shared lockouts.
+
+**How to apply:** Verify the actual deployment ingress with an authoritative
+source before changing proxy trust, and disclose the shared-network availability
+trade-off when production ingress remains unverified.

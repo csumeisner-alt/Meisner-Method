@@ -19,3 +19,4 @@
 
 export * from "./afterburnerStrategyState";
 export * from "./afterburnerNotifications";
+export * from "./afterburnerPinSecurity";

@@ -1,4 +1,3 @@
-import { timingSafeEqual } from "node:crypto";
 import { Router } from "express";
 import pg from "pg";
 import { fetchYahooChartPrice } from "../lib/marketPrice.ts";
@@ -31,13 +30,10 @@ import {
   type AfterburnerNotificationDeliveryStatus,
   type AfterburnerNotificationPreferences,
 } from "../lib/afterburnerNotificationStore.ts";
+import { createAfterburnerPinAuthorizer, pinMatches, resolvePinNetwork, type PinDecision } from "../lib/afterburnerPinSecurity.ts";
 
 const SYMBOLS = ["VOO", "SPXL"] as const;
-const MAX_FAILED_ATTEMPTS = 5;
-const LOCKOUT_MS = 15 * 60_000;
-const MAX_TRACKED_CLIENTS = 2_000;
 
-type FailedAttempt = { count: number; lockedUntil: number; expiresAt: number };
 const { Pool } = pg;
 const strategyPool = new Pool({
   connectionString: process.env["DATABASE_URL"],
@@ -46,13 +42,6 @@ const strategyPool = new Pool({
 strategyPool.on("error", (err) => {
   logger.error({ err }, "AFTERBURNER strategy database connection error");
 });
-
-function safePinEqual(candidate: string, expected: string) {
-  const candidateBytes = Buffer.from(candidate, "utf8");
-  const expectedBytes = Buffer.from(expected, "utf8");
-  return candidateBytes.length === expectedBytes.length
-    && timingSafeEqual(candidateBytes, expectedBytes);
-}
 
 export function createOperationFastAndFuriousRouter(
   fetchPrice: (symbol: string) => Promise<number | null> = fetchYahooChartPrice,
@@ -82,11 +71,11 @@ export function createOperationFastAndFuriousRouter(
   ) => Promise<{ items: AfterburnerNotificationDeliveryStatus[]; hasMore: boolean }> = (
     (installationId) => readAfterburnerNotificationDeliveryStatus(strategyPool, installationId)
   ),
+  authorizePin: (network: string, correct: () => boolean) => Promise<PinDecision> = createAfterburnerPinAuthorizer(strategyPool),
 ) {
   const router = Router();
-  const failedAttempts = new Map<string, FailedAttempt>();
 
-  const authorize = (req: any, res: any): boolean => {
+  const authorize = async (req: any, res: any): Promise<boolean> => {
     res.set("Cache-Control", "no-store");
     const clientKey = req.get("x-operation-client-id");
     if (
@@ -98,43 +87,30 @@ export function createOperationFastAndFuriousRouter(
       res.status(400).json({ error: "INVALID_CLIENT_ID", message: "The anonymous client ID is invalid." });
       return false;
     }
-    const currentTime = now();
-    for (const [key, attempt] of failedAttempts) {
-      if (attempt.expiresAt <= currentTime) failedAttempts.delete(key);
-    }
-    const currentAttempt = failedAttempts.get(clientKey);
-    if (currentAttempt && currentAttempt.lockedUntil > currentTime) {
-      res.status(429).json({ error: "TOO_MANY_PIN_ATTEMPTS", message: "Too many incorrect PIN attempts. Try again later." });
-      return false;
-    }
-
     const expectedPin = getExpectedPin();
     if (typeof expectedPin !== "string" || !/^\d{4}$/.test(expectedPin)) {
       res.status(503).json({ error: "PIN_UNAVAILABLE", message: "Operation Fast and Furious access is temporarily unavailable." });
       return false;
     }
 
-    const candidate = req.body?.pin;
-    if (typeof candidate !== "string" || !/^\d{4}$/.test(candidate) || !safePinEqual(candidate, expectedPin)) {
-      const nextCount = (currentAttempt?.count ?? 0) + 1;
-      if (failedAttempts.size >= MAX_TRACKED_CLIENTS && !failedAttempts.has(clientKey)) {
-        const firstClient = failedAttempts.keys().next().value;
-        if (firstClient !== undefined) failedAttempts.delete(firstClient);
+    try {
+      const decision = await authorizePin(resolvePinNetwork(req), () => pinMatches(req.body?.pin, expectedPin));
+      if (decision.status === "allowed") return true;
+      if (decision.status === "limited") {
+        res.set("Retry-After", String(decision.retryAfterSeconds ?? 900));
+        res.status(429).json({ error: "TOO_MANY_PIN_ATTEMPTS", message: "Too many incorrect PIN attempts. Try again later." });
+      } else {
+        res.status(401).json({ error: "INVALID_PIN", message: "The access PIN is incorrect." });
       }
-      failedAttempts.set(clientKey, {
-        count: nextCount,
-        lockedUntil: nextCount >= MAX_FAILED_ATTEMPTS ? currentTime + LOCKOUT_MS : 0,
-        expiresAt: currentTime + LOCKOUT_MS,
-      });
-      res.status(401).json({ error: "INVALID_PIN", message: "The access PIN is incorrect." });
-      return false;
+    } catch {
+      // Fail closed; do not log network identifiers, candidate PINs, or credentials.
+      res.status(503).json({ error: "PIN_PROTECTION_UNAVAILABLE", message: "Access protection is temporarily unavailable. Please try again later." });
     }
-    failedAttempts.delete(clientKey);
-    return true;
+    return false;
   };
 
   router.post("/operation-fast-and-furious/dashboard", async (req: any, res: any): Promise<void> => {
-    if (!authorize(req, res)) return;
+    if (!await authorize(req, res)) return;
     const observedAt = new Date(now()).toISOString();
     const [quotes, historyResult, strategyResult, signalHistoryResult, preferenceResult] = await Promise.all([
       Promise.all(SYMBOLS.map(async (symbol) => {
@@ -218,7 +194,7 @@ export function createOperationFastAndFuriousRouter(
   });
 
   router.put("/operation-fast-and-furious/notification-preferences", async (req: any, res: any): Promise<void> => {
-    if (!authorize(req, res)) return;
+    if (!await authorize(req, res)) return;
     const { signalsEnabled, healthEnabled } = req.body ?? {};
     if (typeof signalsEnabled !== "boolean" || typeof healthEnabled !== "boolean") {
       res.status(400).json({
@@ -243,7 +219,7 @@ export function createOperationFastAndFuriousRouter(
   });
 
   router.post("/operation-fast-and-furious/notification-delivery-status", async (req: any, res: any): Promise<void> => {
-    if (!authorize(req, res)) return;
+    if (!await authorize(req, res)) return;
     try {
       const deliveryStatus = await getNotificationDeliveryStatus(String(req.get("x-operation-client-id")));
       res.json(deliveryStatus);
@@ -257,7 +233,7 @@ export function createOperationFastAndFuriousRouter(
   });
 
   router.post("/operation-fast-and-furious/initialize", async (req: any, res: any): Promise<void> => {
-    if (!authorize(req, res)) return;
+    if (!await authorize(req, res)) return;
     const position = req.body?.initialPosition;
     if (position !== "SPXL" && position !== "VOO") {
       res.status(400).json({

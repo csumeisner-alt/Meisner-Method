@@ -39,7 +39,7 @@ test("worker health requires the existing endpoint to return its expected identi
     json: async () => body,
   }) as Response;
   assert.equal(await checkAfterburnerWorkerHealth("http://worker/healthz", async () => (
-    response(200, { ok: true, service: "alert-worker" })
+    response(200, { ok: true, service: "alert-worker", lastCycleCompletedAt: Date.now() })
   )), true);
   assert.equal(await checkAfterburnerWorkerHealth("http://worker/healthz", async () => (
     response(503, { ok: false, service: "alert-worker" })
@@ -47,4 +47,49 @@ test("worker health requires the existing endpoint to return its expected identi
   assert.equal(await checkAfterburnerWorkerHealth("http://worker/healthz", async () => (
     response(200, { ok: true, service: "another-service" })
   )), false);
+  assert.equal(await checkAfterburnerWorkerHealth("http://worker/healthz", async () => (
+    response(200, { ok: true, service: "alert-worker", lastCycleCompletedAt: null })
+  )), null, "process startup is neither outage nor verified recovery");
+});
+
+test("startup grace neither opens a false outage nor closes an existing incident", async () => {
+  let health: boolean | null = null;
+  let opened = 0;
+  let resolved = 0;
+  const monitor = createAfterburnerWorkerLivenessMonitor({
+    checkHealth: async () => health,
+    openIncident: async () => { opened += 1; },
+    resolveIncident: async () => { resolved += 1; },
+  });
+  await monitor.check();
+  await monitor.check();
+  assert.equal(opened, 0);
+  assert.equal(resolved, 0);
+  health = false;
+  await monitor.check();
+  await monitor.check();
+  assert.equal(opened, 1);
+  health = null;
+  await monitor.check();
+  await monitor.check();
+  assert.equal(resolved, 0);
+  health = true;
+  await monitor.check();
+  assert.equal(resolved, 0);
+  await monitor.check();
+  assert.equal(resolved, 1);
+});
+
+test("worker restart is requested even when incident database writes fail", async () => {
+  let restarts = 0;
+  const monitor = createAfterburnerWorkerLivenessMonitor({
+    checkHealth: async () => false,
+    openIncident: async () => { throw new Error("database unavailable"); },
+    resolveIncident: async () => {},
+    onConfirmedFailure: async () => { restarts += 1; },
+  });
+  await monitor.check();
+  await assert.rejects(monitor.check());
+  await assert.rejects(monitor.check());
+  assert.equal(restarts, 2);
 });
