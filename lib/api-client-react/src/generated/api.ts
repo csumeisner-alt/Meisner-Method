@@ -22,6 +22,7 @@ import type {
 import type {
   AfterburnerManualInitializationRequest,
   AfterburnerManualInitializationResponse,
+  AfterburnerNotificationDeliveryStatusResponse,
   AfterburnerNotificationPreferencesRequest,
   AfterburnerNotificationPreferencesResponse,
   AnalysisError,
@@ -4116,6 +4117,78 @@ export const useUpdateAfterburnerNotificationPreferences = <TError = ErrorType<A
         TContext
       > => {
       return useMutation(getUpdateAfterburnerNotificationPreferencesMutationOptions(options));
+    }
+
+export const getGetAfterburnerNotificationDeliveryStatusUrl = () => {
+
+
+
+
+  return `/api/operation-fast-and-furious/notification-delivery-status`
+}
+
+/**
+ * Verifies the shared dashboard PIN and returns retained notification outcomes for the anonymous installation. This read-only endpoint never retries or resends alerts. An Expo or provider status does not prove that an alert appeared on a phone.
+ * @summary Read uncertain or failed AFTERBURNER alerts for this installation
+ */
+export const getAfterburnerNotificationDeliveryStatus = async (operationFastAndFuriousDashboardRequest: OperationFastAndFuriousDashboardRequest, options?: RequestInit): Promise<AfterburnerNotificationDeliveryStatusResponse> => {
+
+  return customFetch<AfterburnerNotificationDeliveryStatusResponse>(getGetAfterburnerNotificationDeliveryStatusUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(operationFastAndFuriousDashboardRequest)
+  }
+);}
+
+
+
+
+
+export const getGetAfterburnerNotificationDeliveryStatusMutationOptions = <TError = ErrorType<AnalysisError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof getAfterburnerNotificationDeliveryStatus>>, TError,{data: BodyType<OperationFastAndFuriousDashboardRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof getAfterburnerNotificationDeliveryStatus>>, TError,{data: BodyType<OperationFastAndFuriousDashboardRequest>}, TContext> => {
+
+const mutationKey = ['getAfterburnerNotificationDeliveryStatus'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof getAfterburnerNotificationDeliveryStatus>>, {data: BodyType<OperationFastAndFuriousDashboardRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  getAfterburnerNotificationDeliveryStatus(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GetAfterburnerNotificationDeliveryStatusMutationResult = NonNullable<Awaited<ReturnType<typeof getAfterburnerNotificationDeliveryStatus>>>
+    export type GetAfterburnerNotificationDeliveryStatusMutationBody = BodyType<OperationFastAndFuriousDashboardRequest>
+    export type GetAfterburnerNotificationDeliveryStatusMutationError = ErrorType<AnalysisError>
+
+    /**
+ * @summary Read uncertain or failed AFTERBURNER alerts for this installation
+ */
+export const useGetAfterburnerNotificationDeliveryStatus = <TError = ErrorType<AnalysisError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof getAfterburnerNotificationDeliveryStatus>>, TError,{data: BodyType<OperationFastAndFuriousDashboardRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof getAfterburnerNotificationDeliveryStatus>>,
+        TError,
+        {data: BodyType<OperationFastAndFuriousDashboardRequest>},
+        TContext
+      > => {
+      return useMutation(getGetAfterburnerNotificationDeliveryStatusMutationOptions(options));
     }
 
 export const getGetMarketPulseUrl = () => {

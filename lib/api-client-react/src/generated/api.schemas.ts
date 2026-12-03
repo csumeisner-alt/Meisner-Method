@@ -1111,6 +1111,45 @@ export interface AfterburnerNotificationPreferencesResponse {
   preferences: AfterburnerNotificationPreferences;
 }
 
+export type AfterburnerNotificationDeliveryStatusItemStatus = typeof AfterburnerNotificationDeliveryStatusItemStatus[keyof typeof AfterburnerNotificationDeliveryStatusItemStatus];
+
+
+export const AfterburnerNotificationDeliveryStatusItemStatus = {
+  failed: 'failed',
+  uncertain: 'uncertain',
+} as const;
+
+export type AfterburnerNotificationDeliveryStatusItemCategory = typeof AfterburnerNotificationDeliveryStatusItemCategory[keyof typeof AfterburnerNotificationDeliveryStatusItemCategory];
+
+
+export const AfterburnerNotificationDeliveryStatusItemCategory = {
+  signal: 'signal',
+  health: 'health',
+} as const;
+
+export interface AfterburnerNotificationDeliveryStatusItem {
+  status: AfterburnerNotificationDeliveryStatusItemStatus;
+  category: AfterburnerNotificationDeliveryStatusItemCategory;
+  eventType: string;
+  title: string;
+  body: string;
+  /** @minimum 0 */
+  attemptCount: number;
+  /**
+     * Last provider or worker reason recorded for this outcome, when available.
+     * @nullable
+     */
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AfterburnerNotificationDeliveryStatusResponse {
+  items: AfterburnerNotificationDeliveryStatusItem[];
+  /** True when more than the 100 most recently updated records are retained for this installation. */
+  hasMore: boolean;
+}
+
 export type AfterburnerManualInitializationRequestInitialPosition = typeof AfterburnerManualInitializationRequestInitialPosition[keyof typeof AfterburnerManualInitializationRequestInitialPosition];
 
 

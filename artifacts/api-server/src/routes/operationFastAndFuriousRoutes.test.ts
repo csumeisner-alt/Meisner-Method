@@ -9,7 +9,10 @@ import {
   type ValidatedAfterburnerHistory,
 } from "../lib/afterburnerV5.ts";
 import type { AfterburnerSignalHistoryEntry } from "../lib/afterburnerSignalLedger.ts";
-import type { AfterburnerNotificationPreferences } from "../lib/afterburnerNotificationStore.ts";
+import type {
+  AfterburnerNotificationDeliveryStatus,
+  AfterburnerNotificationPreferences,
+} from "../lib/afterburnerNotificationStore.ts";
 
 const CLIENT_ID = "test-installation-12345";
 const DEFAULT_NOW = () => Date.parse("2026-12-03T16:00:00.000Z");
@@ -116,6 +119,9 @@ async function withApi(
     installationId: string,
     preferences: AfterburnerNotificationPreferences,
   ) => Promise<AfterburnerNotificationPreferences>,
+  getNotificationDeliveryStatus?: (
+    installationId: string,
+  ) => Promise<{ items: AfterburnerNotificationDeliveryStatus[]; hasMore: boolean }>,
 ) {
   const app = express();
   app.use(express.json());
@@ -135,6 +141,7 @@ async function withApi(
       storedPreferences.set(installationId, preferences);
       return preferences;
     }),
+    getNotificationDeliveryStatus,
   ));
   const server = app.listen(0);
   await once(server, "listening");
@@ -147,6 +154,86 @@ async function withApi(
     await once(server, "close");
   }
 }
+
+test("notification delivery status is PIN-protected, installation-scoped, and read-only", async () => {
+  const items: AfterburnerNotificationDeliveryStatus[] = [{
+    status: "uncertain",
+    category: "signal",
+    eventType: "BUY",
+    title: "AFTERBURNER 1 · BUY confirmed",
+    body: "Suggested execution: next session open.",
+    attemptCount: 1,
+    lastError: "Expo did not return a per-message push ticket.",
+    createdAt: "2026-12-03T15:00:00.000Z",
+    updatedAt: "2026-12-03T15:01:00.000Z",
+  }, {
+    status: "failed",
+    category: "health",
+    eventType: "worker_unavailable",
+    title: "AFTERBURNER 1 · Worker unavailable",
+    body: "The worker is not responding.",
+    attemptCount: 2,
+    lastError: "Provider reported a permanent error.",
+    createdAt: "2026-12-03T14:00:00.000Z",
+    updatedAt: "2026-12-03T14:02:00.000Z",
+  }];
+  const lookups: string[] = [];
+  await withApi(
+    async () => null,
+    () => "7373",
+    async (baseUrl) => {
+      const lookup = (pin: string) => fetch(`${baseUrl}/operation-fast-and-furious/notification-delivery-status`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-operation-client-id": CLIENT_ID },
+        body: JSON.stringify({ pin }),
+      });
+      assert.equal((await lookup("0000")).status, 401);
+      const response = await lookup("7373");
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.deepEqual(await response.json(), { items, hasMore: false });
+      assert.deepEqual(lookups, [CLIENT_ID]);
+      assert.match(response.url, /notification-delivery-status$/);
+    },
+    DEFAULT_NOW,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    async (installationId) => {
+      lookups.push(installationId);
+      return { items, hasMore: false };
+    },
+  );
+});
+
+test("delivery status reports an unavailable read instead of an empty history", async () => {
+  await withApi(
+    async () => null,
+    () => "7373",
+    async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/operation-fast-and-furious/notification-delivery-status`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-operation-client-id": CLIENT_ID },
+        body: JSON.stringify({ pin: "7373" }),
+      });
+      assert.equal(response.status, 503);
+      assert.equal((await response.json() as any).error, "NOTIFICATION_DELIVERY_STATUS_UNAVAILABLE");
+    },
+    DEFAULT_NOW,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    async () => {
+      throw new Error("outbox unavailable");
+    },
+  );
+});
 
 test("notification preferences remain behind the dashboard PIN and save separate categories", async () => {
   await withApi(

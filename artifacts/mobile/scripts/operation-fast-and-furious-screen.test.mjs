@@ -90,6 +90,18 @@ test("AFTERBURNER signal and health alerts have separate PIN-protected controls"
   assert.match(screen, /accessibilityRole="switch"/);
 });
 
+test("delivery status is read-only, installation-scoped, and honest about phone display", () => {
+  assert.match(screen, /notification-delivery-status/);
+  assert.match(screen, /X-Operation-Client-Id': installationId/);
+  assert.match(screen, /body: JSON\.stringify\(\{ pin: pinValue \}\)/);
+  assert.match(screen, /Uncertain or failed alerts for this device/);
+  assert.match(screen, /not whether an alert appeared on your phone/);
+  assert.match(screen, /Expo may have accepted it/);
+  assert.match(screen, /will not be sent again automatically/);
+  assert.match(screen, /provider reported a failure/);
+  assert.match(screen, /No failed or uncertain alerts are currently recorded/);
+});
+
 test("dashboard and chart adapt to compact mobile widths", () => {
   assert.match(screen, /useWindowDimensions/);
   assert.match(screen, /Math\.min\(window\.width - 36, 720\)/);

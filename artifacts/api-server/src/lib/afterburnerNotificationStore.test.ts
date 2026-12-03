@@ -4,6 +4,7 @@ import {
   classifyAfterburnerPushReceipt,
   classifyAfterburnerPushTicket,
   enqueueAfterburnerSignalNotifications,
+  readAfterburnerNotificationDeliveryStatus,
   recordAfterburnerHealthIssue,
   resolveAfterburnerHealthIssue,
   runAfterburnerNotificationDeliveryCycle,
@@ -13,6 +14,40 @@ import {
   type AfterburnerReceiptOutcome,
 } from "./afterburnerNotificationStore.ts";
 import type { AfterburnerSignalLedgerInsert } from "./afterburnerSignalLedger.ts";
+
+test("delivery status reads only failed and uncertain rows for one installation", async () => {
+  let sql = "";
+  let values: any[] = [];
+  const records = Array.from({ length: 101 }, (_, index) => ({
+    status: index === 0 ? "failed" : "uncertain",
+    category: index % 2 === 0 ? "signal" : "health",
+    event_type: index % 2 === 0 ? "BUY" : "worker_unavailable",
+    title: "AFTERBURNER",
+    body: "Alert details",
+    attempt_count: 1,
+    last_error: "provider did not confirm",
+    created_at: new Date("2026-12-03T15:00:00.000Z"),
+    updated_at: new Date("2026-12-03T15:01:00.000Z"),
+    attempted_push_token: "must not be selected",
+  }));
+  const result = await readAfterburnerNotificationDeliveryStatus({
+    query: async (statement, parameters = []) => {
+      sql = statement;
+      values = parameters;
+      return { rows: records };
+    },
+  }, "current-installation-id");
+
+  assert.match(sql, /WHERE installation_id = \$1/);
+  assert.match(sql, /status IN \('uncertain', 'failed'\)/);
+  assert.doesNotMatch(sql, /(^|\s)UPDATE\b|attempted_push_token|expo_push_token/i);
+  assert.deepEqual(values, ["current-installation-id"]);
+  assert.equal(result.items.length, 100);
+  assert.equal(result.hasMore, true);
+  assert.equal(result.items[0]?.status, "failed");
+  assert.equal(result.items[0]?.createdAt, "2026-12-03T15:00:00.000Z");
+  assert.equal("attemptedPushToken" in result.items[0]!, false);
+});
 
 const signal = (source: "live_worker" | "reconstructed_audit"): AfterburnerSignalLedgerInsert => ({
   type: "BUY",

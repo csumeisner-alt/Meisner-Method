@@ -2533,6 +2533,48 @@ export const UpdateAfterburnerNotificationPreferencesResponse = zod.object({
 
 
 /**
+ * Verifies the shared dashboard PIN and returns retained notification outcomes for the anonymous installation. This read-only endpoint never retries or resends alerts. An Expo or provider status does not prove that an alert appeared on a phone.
+ * @summary Read uncertain or failed AFTERBURNER alerts for this installation
+ */
+export const getAfterburnerNotificationDeliveryStatusHeaderXOperationClientIdMin = 12;
+export const getAfterburnerNotificationDeliveryStatusHeaderXOperationClientIdMax = 128;
+
+
+export const getAfterburnerNotificationDeliveryStatusHeaderXOperationClientIdRegExp = new RegExp('^[A-Za-z0-9._-]+$');
+
+
+export const GetAfterburnerNotificationDeliveryStatusHeader = zod.object({
+  "X-Operation-Client-Id": zod.string().min(getAfterburnerNotificationDeliveryStatusHeaderXOperationClientIdMin).max(getAfterburnerNotificationDeliveryStatusHeaderXOperationClientIdMax).regex(getAfterburnerNotificationDeliveryStatusHeaderXOperationClientIdRegExp)
+})
+
+export const getAfterburnerNotificationDeliveryStatusBodyPinRegExp = new RegExp('^[0-9]{4}$');
+
+
+export const GetAfterburnerNotificationDeliveryStatusBody = zod.object({
+  "pin": zod.string().regex(getAfterburnerNotificationDeliveryStatusBodyPinRegExp)
+})
+
+export const getAfterburnerNotificationDeliveryStatusResponseItemsItemAttemptCountMin = 0;
+
+
+
+export const GetAfterburnerNotificationDeliveryStatusResponse = zod.object({
+  "items": zod.array(zod.object({
+  "status": zod.enum(['failed', 'uncertain']),
+  "category": zod.enum(['signal', 'health']),
+  "eventType": zod.string(),
+  "title": zod.string(),
+  "body": zod.string(),
+  "attemptCount": zod.number().min(getAfterburnerNotificationDeliveryStatusResponseItemsItemAttemptCountMin),
+  "lastError": zod.string().nullable().describe('Last provider or worker reason recorded for this outcome, when available.'),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "hasMore": zod.boolean().describe('True when more than the 100 most recently updated records are retained for this installation.')
+})
+
+
+/**
  * Returns the daily percentage change and quote timestamp for Yahoo Finance's Dow Jones U.S. Total Stock Market Index (^DWCF), plus whether the official XNYS regular session is open. The index price is not returned.
  * @summary Get the total-market daily move
  */

@@ -1578,6 +1578,58 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AnalysisError"
+  /operation-fast-and-furious/notification-delivery-status:
+    post:
+      operationId: getAfterburnerNotificationDeliveryStatus
+      tags: [stocks]
+      summary: Read uncertain or failed AFTERBURNER alerts for this installation
+      description: Verifies the shared dashboard PIN and returns retained notification outcomes for the anonymous installation. This read-only endpoint never retries or resends alerts. An Expo or provider status does not prove that an alert appeared on a phone.
+      parameters:
+        - in: header
+          name: X-Operation-Client-Id
+          required: true
+          schema:
+            type: string
+            minLength: 12
+            maxLength: 128
+            pattern: "^[A-Za-z0-9._-]+$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OperationFastAndFuriousDashboardRequest"
+      responses:
+        "200":
+          description: The most recent uncertain or failed alerts for this installation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AfterburnerNotificationDeliveryStatusResponse"
+        "400":
+          description: Anonymous client identifier is invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisError"
+        "401":
+          description: Access PIN is invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisError"
+        "429":
+          description: Too many invalid PIN attempts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisError"
+        "503":
+          description: Notification delivery records are unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisError"
   /stocks/market-pulse:
     get:
       operationId: getMarketPulse
@@ -2900,6 +2952,47 @@ components:
         preferences:
           $ref: "#/components/schemas/AfterburnerNotificationPreferences"
       required: [preferences]
+
+    AfterburnerNotificationDeliveryStatusItem:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [failed, uncertain]
+        category:
+          type: string
+          enum: [signal, health]
+        eventType:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        attemptCount:
+          type: integer
+          minimum: 0
+        lastError:
+          type: ["string", "null"]
+          description: Last provider or worker reason recorded for this outcome, when available.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required: [status, category, eventType, title, body, attemptCount, lastError, createdAt, updatedAt]
+
+    AfterburnerNotificationDeliveryStatusResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AfterburnerNotificationDeliveryStatusItem"
+        hasMore:
+          type: boolean
+          description: True when more than the 100 most recently updated records are retained for this installation.
+      required: [items, hasMore]
 
     AfterburnerManualInitializationRequest:
       type: object

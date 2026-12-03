@@ -25,8 +25,10 @@ import {
   type AfterburnerSignalHistoryEntry,
 } from "../lib/afterburnerSignalLedger.ts";
 import {
+  readAfterburnerNotificationDeliveryStatus,
   readAfterburnerNotificationPreferences,
   saveAfterburnerNotificationPreferences,
+  type AfterburnerNotificationDeliveryStatus,
   type AfterburnerNotificationPreferences,
 } from "../lib/afterburnerNotificationStore.ts";
 
@@ -74,6 +76,11 @@ export function createOperationFastAndFuriousRouter(
       installationId,
       preferences,
     )
+  ),
+  getNotificationDeliveryStatus: (
+    installationId: string,
+  ) => Promise<{ items: AfterburnerNotificationDeliveryStatus[]; hasMore: boolean }> = (
+    (installationId) => readAfterburnerNotificationDeliveryStatus(strategyPool, installationId)
   ),
 ) {
   const router = Router();
@@ -231,6 +238,20 @@ export function createOperationFastAndFuriousRouter(
       res.status(503).json({
         error: "NOTIFICATION_PREFERENCES_UNAVAILABLE",
         message: "Notification settings could not be saved. No preference was changed.",
+      });
+    }
+  });
+
+  router.post("/operation-fast-and-furious/notification-delivery-status", async (req: any, res: any): Promise<void> => {
+    if (!authorize(req, res)) return;
+    try {
+      const deliveryStatus = await getNotificationDeliveryStatus(String(req.get("x-operation-client-id")));
+      res.json(deliveryStatus);
+    } catch (error) {
+      logger.warn({ err: error }, "AFTERBURNER notification delivery status is unavailable");
+      res.status(503).json({
+        error: "NOTIFICATION_DELIVERY_STATUS_UNAVAILABLE",
+        message: "AFTERBURNER notification delivery status is temporarily unavailable.",
       });
     }
   });

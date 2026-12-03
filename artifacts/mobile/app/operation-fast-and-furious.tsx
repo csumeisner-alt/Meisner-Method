@@ -16,6 +16,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   useInitializeAfterburnerV5ManualPosition,
   useGetOperationFastAndFuriousDashboard,
+  type AfterburnerNotificationDeliveryStatusItem,
+  type AfterburnerNotificationDeliveryStatusResponse,
   type AfterburnerDailyChartPoint,
   type AfterburnerSignalHistoryEntry,
   type AfterburnerStrategyStatus,
@@ -62,6 +64,17 @@ function formatExecutionTime(value: string) {
     : 'next trading session open';
 }
 
+function formatDeliveryAt(value: string) {
+  if (!value || !Number.isFinite(Date.parse(value))) return 'Time unavailable';
+  return new Date(value).toLocaleString([], {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 export default function OperationFastAndFuriousScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -100,6 +113,10 @@ export default function OperationFastAndFuriousScreen() {
   const [notificationPreferencesStatus, setNotificationPreferencesStatus] = useState<'available' | 'unavailable'>('unavailable');
   const [notificationSaving, setNotificationSaving] = useState(false);
   const [notificationError, setNotificationError] = useState('');
+  const [deliveryStatusItems, setDeliveryStatusItems] = useState<AfterburnerNotificationDeliveryStatusItem[]>([]);
+  const [deliveryStatusState, setDeliveryStatusState] = useState<'idle' | 'loading' | 'available' | 'unavailable'>('idle');
+  const [deliveryStatusHasMore, setDeliveryStatusHasMore] = useState(false);
+  const deliveryStatusBusyRef = useRef(false);
   const notificationMutationVersionRef = useRef(0);
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
@@ -118,6 +135,31 @@ export default function OperationFastAndFuriousScreen() {
     return () => { active = false; };
   }, []);
 
+  const refreshDeliveryStatus = useCallback(async (pinValue: string) => {
+    if (deliveryStatusBusyRef.current || pinValue.length !== 4 || !installationId) return;
+    deliveryStatusBusyRef.current = true;
+    setDeliveryStatusState('loading');
+    try {
+      const response = await apiFetch<AfterburnerNotificationDeliveryStatusResponse>(
+        '/api/operation-fast-and-furious/notification-delivery-status',
+        {
+          method: 'POST',
+          headers: { 'X-Operation-Client-Id': installationId },
+          body: JSON.stringify({ pin: pinValue }),
+        },
+      );
+      setDeliveryStatusItems(response.items);
+      setDeliveryStatusHasMore(response.hasMore);
+      setDeliveryStatusState('available');
+    } catch {
+      setDeliveryStatusItems([]);
+      setDeliveryStatusHasMore(false);
+      setDeliveryStatusState('unavailable');
+    } finally {
+      deliveryStatusBusyRef.current = false;
+    }
+  }, [apiFetch, installationId]);
+
   const refreshPrices = useCallback(async (pinValue: string): Promise<boolean> => {
     if (refreshBusyRef.current || pinValue.length !== 4 || !installationId) return false;
     refreshBusyRef.current = true;
@@ -126,6 +168,7 @@ export default function OperationFastAndFuriousScreen() {
     const notificationVersion = notificationMutationVersionRef.current;
     try {
       const response = await fetchDashboard({ data: { pin: pinValue } });
+      void refreshDeliveryStatus(pinValue);
       setQuotes(response.quotes);
       setStrategy(response.strategy);
       setChartStatus(response.chartStatus);
@@ -169,7 +212,7 @@ export default function OperationFastAndFuriousScreen() {
       setRefreshing(false);
       refreshBusyRef.current = false;
     }
-  }, [authorized, fetchDashboard, installationId]);
+  }, [authorized, fetchDashboard, installationId, refreshDeliveryStatus]);
 
   const updateNotificationPreference = useCallback(async (
     preference: 'signalsEnabled' | 'healthEnabled',
@@ -265,6 +308,9 @@ export default function OperationFastAndFuriousScreen() {
     setNotificationPreferences({ signalsEnabled: false, healthEnabled: false });
     setNotificationPreferencesStatus('unavailable');
     setNotificationError('');
+    setDeliveryStatusItems([]);
+    setDeliveryStatusState('idle');
+    setDeliveryStatusHasMore(false);
     setHistoryExpanded(false);
     setCheckedAt(null);
     setError('');
@@ -721,6 +767,103 @@ export default function OperationFastAndFuriousScreen() {
               )}
             </View>
 
+            <View
+              testID="afterburner1-notification-delivery-status"
+              style={[styles.notificationPanel, { backgroundColor: colors.card, borderColor: colors.border }]}
+            >
+              <View style={styles.panelHeading}>
+                <View>
+                  <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>
+                    ALERT DELIVERY STATUS
+                  </Text>
+                  <Text style={[styles.sectionCaption, { color: colors.mutedForeground }]}>
+                    Uncertain or failed alerts for this device
+                  </Text>
+                </View>
+                <Pressable
+                  testID="afterburner1-refresh-delivery-status"
+                  accessibilityRole="button"
+                  accessibilityLabel="Refresh alert delivery status"
+                  accessibilityState={{ disabled: deliveryStatusState === 'loading' }}
+                  disabled={deliveryStatusState === 'loading'}
+                  onPress={() => { void refreshDeliveryStatus(pin); }}
+                  style={[styles.deliveryRefreshButton, { borderColor: colors.border }]}
+                >
+                  {deliveryStatusState === 'loading'
+                    ? <ActivityIndicator size="small" color={colors.primary} />
+                    : <Feather name="refresh-cw" size={15} color={colors.primary} />}
+                </Pressable>
+              </View>
+              <Text style={[styles.notificationHint, { color: colors.mutedForeground }]}>
+                These records show what the delivery service reported—not whether an alert appeared on your phone. Ambiguous submissions are not automatically resent.
+              </Text>
+              {deliveryStatusState === 'idle' || deliveryStatusState === 'loading' ? (
+                <View style={styles.deliveryStatusMessage}>
+                  {deliveryStatusState === 'loading' && <ActivityIndicator size="small" color={colors.primary} />}
+                  <Text style={[styles.body, { color: colors.mutedForeground }]}>
+                    {deliveryStatusState === 'loading'
+                      ? 'Checking saved delivery records…'
+                      : 'Delivery records will load after PIN verification.'}
+                  </Text>
+                </View>
+              ) : deliveryStatusState === 'unavailable' ? (
+                <Text testID="afterburner1-delivery-status-unavailable" style={[styles.body, { color: colors.gradeCaution }]}>
+                  Saved delivery records could not be loaded. Use the refresh button to try again.
+                </Text>
+              ) : deliveryStatusItems.length === 0 ? (
+                <View style={styles.deliveryStatusMessage}>
+                  <Text testID="afterburner1-delivery-status-empty" style={[styles.body, { color: colors.mutedForeground }]}>
+                    No failed or uncertain alerts are currently recorded for this device.
+                  </Text>
+                </View>
+              ) : (
+                <>
+                  {deliveryStatusItems.map((item, index) => {
+                    const uncertain = item.status === 'uncertain';
+                    const accent = uncertain ? colors.gradeCaution : colors.destructive;
+                    return (
+                      <View
+                        key={`${item.createdAt}-${item.category}-${item.eventType}-${index}`}
+                        testID={`afterburner1-delivery-status-${index}`}
+                        style={[styles.deliveryStatusCard, { borderColor: colors.border, backgroundColor: colors.background }]}
+                      >
+                        <View style={styles.deliveryStatusHeader}>
+                          <Text style={[styles.deliveryStatusBadge, { color: accent, backgroundColor: uncertain ? colors.sellBg : colors.destructive + '18' }]}>
+                            {uncertain ? 'UNCERTAIN' : 'FAILED'}
+                          </Text>
+                          <Text style={[styles.deliveryStatusMeta, { color: colors.mutedForeground }]}>
+                            {item.category === 'signal' ? 'SIGNAL' : 'DATA HEALTH'} · {item.eventType.toUpperCase()}
+                          </Text>
+                        </View>
+                        <Text style={[styles.notificationTitle, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>
+                          {item.title}
+                        </Text>
+                        <Text style={[styles.notificationHint, { color: colors.mutedForeground }]}>{item.body}</Text>
+                        <Text style={[styles.deliveryStatusExplanation, { color: accent }]}>
+                          {uncertain
+                            ? 'The submission outcome is unknown. Expo may have accepted it; this ambiguous alert will not be sent again automatically.'
+                            : 'The provider reported a failure. This does not confirm whether anything appeared on the phone.'}
+                        </Text>
+                        {!!item.lastError && (
+                          <Text style={[styles.deliveryStatusReason, { color: colors.mutedForeground }]}>
+                            Recorded reason: {item.lastError}
+                          </Text>
+                        )}
+                        <Text style={[styles.deliveryStatusMeta, { color: colors.mutedForeground }]}>
+                          Created {formatDeliveryAt(item.createdAt)} · Updated {formatDeliveryAt(item.updatedAt)} · {item.attemptCount} provider {item.attemptCount === 1 ? 'attempt' : 'attempts'} recorded
+                        </Text>
+                      </View>
+                    );
+                  })}
+                  {deliveryStatusHasMore && (
+                    <Text style={[styles.notificationHint, { color: colors.mutedForeground }]}>
+                      Showing the 100 most recently updated records.
+                    </Text>
+                  )}
+                </>
+              )}
+            </View>
+
             <Pressable
               testID="operation-fast-and-furious-refresh"
               accessibilityRole="button"
@@ -1020,6 +1163,14 @@ const styles = StyleSheet.create({
   notificationThumb: { width: 17, height: 17, borderRadius: 9 },
   notificationSettingsButton: { minHeight: 42, borderWidth: 1, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   notificationSettingsText: { fontSize: 10, letterSpacing: 0.5 },
+  deliveryRefreshButton: { width: 36, height: 36, borderWidth: 1, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  deliveryStatusMessage: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 8 },
+  deliveryStatusCard: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 8 },
+  deliveryStatusHeader: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  deliveryStatusBadge: { overflow: 'hidden', borderRadius: 9, paddingHorizontal: 8, paddingVertical: 4, fontSize: 9, letterSpacing: 0.5, fontFamily: 'Inter_700Bold' },
+  deliveryStatusMeta: { fontSize: 9, lineHeight: 14 },
+  deliveryStatusExplanation: { fontSize: 11, lineHeight: 16, fontFamily: 'Inter_600SemiBold' },
+  deliveryStatusReason: { fontSize: 10, lineHeight: 14 },
   refreshButton: { width: '100%', maxWidth: 720, minHeight: 49, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
   refreshNote: { width: '100%', maxWidth: 720, textAlign: 'center', fontSize: 11, lineHeight: 17 },
   noticeCard: { width: '100%', maxWidth: 720, flexDirection: 'row', gap: 11, borderWidth: 1, borderRadius: 14, padding: 14, marginTop: 1 },

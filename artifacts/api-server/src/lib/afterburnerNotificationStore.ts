@@ -16,6 +16,67 @@ export interface AfterburnerNotificationPreferences {
   healthEnabled: boolean;
 }
 
+export type AfterburnerNotificationDeliveryStatus = {
+  status: "failed" | "uncertain";
+  category: "signal" | "health";
+  eventType: string;
+  title: string;
+  body: string;
+  attemptCount: number;
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export async function readAfterburnerNotificationDeliveryStatus(
+  db: Queryable,
+  installationId: string,
+): Promise<{ items: AfterburnerNotificationDeliveryStatus[]; hasMore: boolean }> {
+  const result = await db.query(
+    `SELECT status, category, event_type, title, body, attempt_count,
+            last_error, created_at, updated_at
+       FROM afterburner_notification_outbox
+      WHERE installation_id = $1
+        AND status IN ('uncertain', 'failed')
+      ORDER BY updated_at DESC, created_at DESC
+      LIMIT 101`,
+    [installationId],
+  );
+  const hasMore = result.rows.length > 100;
+  return {
+    items: result.rows.slice(0, 100).map((row) => {
+      const status = row["status"];
+      const category = row["category"];
+      if (status !== "failed" && status !== "uncertain") {
+        throw new Error("AFTERBURNER delivery status query returned an unsupported status.");
+      }
+      if (category !== "signal" && category !== "health") {
+        throw new Error("AFTERBURNER delivery status query returned an unsupported category.");
+      }
+      return {
+        status,
+        category,
+        eventType: String(row["event_type"]),
+        title: String(row["title"]),
+        body: String(row["body"]),
+        attemptCount: Number(row["attempt_count"]),
+        lastError: row["last_error"] == null ? null : String(row["last_error"]).slice(0, 500),
+        createdAt: toIsoTimestamp(row["created_at"]),
+        updatedAt: toIsoTimestamp(row["updated_at"]),
+      };
+    }),
+    hasMore,
+  };
+}
+
+function toIsoTimestamp(value: unknown): string {
+  const date = value instanceof Date ? value : new Date(String(value));
+  if (!Number.isFinite(date.getTime())) {
+    throw new Error("AFTERBURNER delivery status query returned an invalid timestamp.");
+  }
+  return date.toISOString();
+}
+
 export type AfterburnerHealthIssue =
   | "stale_data"
   | "market_data_unavailable"
