@@ -6,6 +6,19 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './afterburnerManualInitializationRequest';
+export * from './afterburnerManualInitializationRequestInitialPosition';
+export * from './afterburnerManualInitializationResponse';
+export * from './afterburnerStrategySignal';
+export * from './afterburnerStrategySignalBuyAsset';
+export * from './afterburnerStrategySignalSellAsset';
+export * from './afterburnerStrategySignalTargetPosition';
+export * from './afterburnerStrategySignalType';
+export * from './afterburnerStrategyStatus';
+export * from './afterburnerStrategyStatusCurrentPosition';
+export * from './afterburnerStrategyStatusInitializationStatus';
+export * from './afterburnerStrategyStatusPendingDirection';
+export * from './afterburnerStrategyStatusStatus';
 export * from './analysisError';
 export * from './analysisResult';
 export * from './analyzeStockRequest';

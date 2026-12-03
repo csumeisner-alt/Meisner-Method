@@ -1,0 +1,94 @@
+import unittest
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import exchange_calendars
+import pandas as pd
+
+from fetch_afterburner_history import (
+    get_latest_completed_session,
+    validate_daily_rows,
+)
+
+
+EASTERN = ZoneInfo("America/New_York")
+CALENDAR = exchange_calendars.get_calendar("XNYS")
+
+
+def make_history(session_dates, closes=None):
+    closes = closes or [100.0] * len(session_dates)
+    index = [
+        pd.Timestamp(f"{date} 00:00:00", tz=EASTERN)
+        for date in session_dates
+    ]
+    return pd.DataFrame({"Close": closes}, index=index)
+
+
+class AfterburnerHistoryTests(unittest.TestCase):
+    def test_ignores_incomplete_current_session_and_uses_calendar_sessions(self):
+        history = make_history([
+            "2026-11-25",
+            "2026-11-27",
+            "2026-11-30",
+            "2026-12-01",
+            "2026-12-02",
+            "2026-12-03",
+        ])
+        now = datetime.fromisoformat("2026-12-03T15:59:00-05:00")
+        latest = get_latest_completed_session(CALENDAR, now)
+        expected, candles = validate_daily_rows(
+            history,
+            CALENDAR,
+            latest,
+        )
+
+        self.assertEqual(expected, [
+            "2026-11-25",
+            "2026-11-27",
+            "2026-11-30",
+            "2026-12-01",
+            "2026-12-02",
+        ])
+        self.assertEqual([candle["sessionDate"] for candle in candles], expected)
+
+    def test_uses_early_close_and_next_session_open(self):
+        history = make_history(["2026-11-27"])
+        now = datetime.fromisoformat("2026-11-27T13:05:00-05:00")
+        latest = get_latest_completed_session(CALENDAR, now)
+        expected, candles = validate_daily_rows(history, CALENDAR, latest)
+
+        self.assertEqual(expected, ["2026-11-27"])
+        self.assertEqual(candles[0]["nextSessionOpenAt"], "2026-11-30T14:30:00Z")
+
+    def test_exchange_calendar_applies_daylight_saving_to_next_open(self):
+        history = make_history(["2026-03-09"])
+        now = datetime.fromisoformat("2026-03-09T16:01:00-04:00")
+        latest = get_latest_completed_session(CALENDAR, now)
+        _, candles = validate_daily_rows(history, CALENDAR, latest)
+        self.assertEqual(candles[0]["nextSessionOpenAt"], "2026-03-10T13:30:00Z")
+
+    def test_missing_completed_session_is_rejected(self):
+        history = make_history(["2026-11-25", "2026-11-30", "2026-12-01", "2026-12-02"])
+        latest = CALENDAR.date_to_session("2026-12-02", direction="none")
+        with self.assertRaisesRegex(ValueError, "missing completed XNYS sessions: 2026-11-27"):
+            validate_daily_rows(history, CALENDAR, latest)
+
+    def test_duplicate_or_invalid_completed_close_is_rejected(self):
+        duplicate = pd.DataFrame(
+            {"Close": [100.0, 101.0]},
+            index=[
+                pd.Timestamp("2026-12-02 00:00:00", tz=EASTERN),
+                pd.Timestamp("2026-12-02 00:00:00", tz=EASTERN),
+            ],
+        )
+        latest = CALENDAR.date_to_session("2026-12-02", direction="none")
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            validate_daily_rows(duplicate, CALENDAR, latest)
+
+        invalid = make_history(["2026-12-02"], [float("nan")])
+        with self.assertRaisesRegex(ValueError, "close is invalid"):
+            validate_daily_rows(invalid, CALENDAR, latest)
+
+
+if __name__ == "__main__":
+    unittest.main()

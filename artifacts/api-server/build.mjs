@@ -160,6 +160,10 @@ buildAll()
         path.resolve(artifactDir, "dist/fetch_chart.py")
       ),
       copyFile(
+        path.resolve(artifactDir, "src/lib/fetch_afterburner_history.py"),
+        path.resolve(artifactDir, "dist/fetch_afterburner_history.py")
+      ),
+      copyFile(
         path.resolve(artifactDir, "src/lib/fetch_info_brief.py"),
         path.resolve(artifactDir, "dist/fetch_info_brief.py")
       ),

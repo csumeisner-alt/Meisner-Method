@@ -2307,7 +2307,7 @@ export const GetStockQuoteResponse = zod.object({
 
 
 /**
- * Verifies the shared access PIN and returns current VOO and SPXL prices without requiring an account.
+ * Verifies the shared access PIN and returns current VOO/SPXL prices with the persisted AFTERBURNER 1 V5 strategy state. No account is required.
  * @summary Get the PIN-protected Operation Fast and Furious dashboard
  */
 export const getOperationFastAndFuriousDashboardHeaderXOperationClientIdMin = 12;
@@ -2333,6 +2333,10 @@ export const getOperationFastAndFuriousDashboardResponseQuotesItemCurrentPriceEx
 export const getOperationFastAndFuriousDashboardResponseQuotesMin = 2;
 export const getOperationFastAndFuriousDashboardResponseQuotesMax = 2;
 
+export const getOperationFastAndFuriousDashboardResponseStrategyLastSignalOneClosePriceExclusiveMin = 0;
+
+export const getOperationFastAndFuriousDashboardResponseStrategyLastSignalOneSma100ExclusiveMin = 0;
+
 
 
 export const GetOperationFastAndFuriousDashboardResponse = zod.object({
@@ -2340,7 +2344,78 @@ export const GetOperationFastAndFuriousDashboardResponse = zod.object({
   "symbol": zod.enum(['VOO', 'SPXL']),
   "currentPrice": zod.number().gt(getOperationFastAndFuriousDashboardResponseQuotesItemCurrentPriceExclusiveMin).nullable(),
   "observedAt": zod.coerce.date().nullable()
-})).min(getOperationFastAndFuriousDashboardResponseQuotesMin).max(getOperationFastAndFuriousDashboardResponseQuotesMax)
+})).min(getOperationFastAndFuriousDashboardResponseQuotesMin).max(getOperationFastAndFuriousDashboardResponseQuotesMax),
+  "strategy": zod.object({
+  "status": zod.enum(['ready', 'data_unavailable']),
+  "initializationStatus": zod.enum(['uninitialized', 'initialized', 'manual_initialization_required']),
+  "currentPosition": zod.enum(['SPXL', 'VOO']).nullable(),
+  "pendingDirection": zod.enum(['above', 'below']).nullable(),
+  "pendingSession": zod.coerce.date().nullable(),
+  "latestCompletedSession": zod.coerce.date().nullable(),
+  "lastSignal": zod.object({
+  "type": zod.enum(['BUY', 'SELL']),
+  "confirmationSession": zod.coerce.date(),
+  "closePrice": zod.number().gt(getOperationFastAndFuriousDashboardResponseStrategyLastSignalOneClosePriceExclusiveMin),
+  "sma100": zod.number().gt(getOperationFastAndFuriousDashboardResponseStrategyLastSignalOneSma100ExclusiveMin),
+  "sellAsset": zod.enum(['SPXL', 'VOO']),
+  "buyAsset": zod.enum(['SPXL', 'VOO']),
+  "targetPosition": zod.enum(['SPXL', 'VOO']),
+  "executionAt": zod.coerce.date()
+}).nullable(),
+  "updatedAt": zod.coerce.date().nullable()
+})
+})
+
+
+/**
+ * Requires the shared dashboard PIN. Only works before the strategy has an initialized position. Records a shared recommendation, not any user's actual holdings, and emits no signal or notification.
+ * @summary Manually initialize the shared V5 position when history cannot do so
+ */
+export const initializeAfterburnerV5ManualPositionHeaderXOperationClientIdMin = 12;
+export const initializeAfterburnerV5ManualPositionHeaderXOperationClientIdMax = 128;
+
+
+export const initializeAfterburnerV5ManualPositionHeaderXOperationClientIdRegExp = new RegExp('^[A-Za-z0-9._-]+$');
+
+
+export const InitializeAfterburnerV5ManualPositionHeader = zod.object({
+  "X-Operation-Client-Id": zod.string().min(initializeAfterburnerV5ManualPositionHeaderXOperationClientIdMin).max(initializeAfterburnerV5ManualPositionHeaderXOperationClientIdMax).regex(initializeAfterburnerV5ManualPositionHeaderXOperationClientIdRegExp)
+})
+
+export const initializeAfterburnerV5ManualPositionBodyPinRegExp = new RegExp('^[0-9]{4}$');
+
+
+export const InitializeAfterburnerV5ManualPositionBody = zod.object({
+  "pin": zod.string().regex(initializeAfterburnerV5ManualPositionBodyPinRegExp),
+  "initialPosition": zod.enum(['SPXL', 'VOO'])
+})
+
+export const initializeAfterburnerV5ManualPositionResponseStrategyLastSignalOneClosePriceExclusiveMin = 0;
+
+export const initializeAfterburnerV5ManualPositionResponseStrategyLastSignalOneSma100ExclusiveMin = 0;
+
+
+
+export const InitializeAfterburnerV5ManualPositionResponse = zod.object({
+  "strategy": zod.object({
+  "status": zod.enum(['ready', 'data_unavailable']),
+  "initializationStatus": zod.enum(['uninitialized', 'initialized', 'manual_initialization_required']),
+  "currentPosition": zod.enum(['SPXL', 'VOO']).nullable(),
+  "pendingDirection": zod.enum(['above', 'below']).nullable(),
+  "pendingSession": zod.coerce.date().nullable(),
+  "latestCompletedSession": zod.coerce.date().nullable(),
+  "lastSignal": zod.object({
+  "type": zod.enum(['BUY', 'SELL']),
+  "confirmationSession": zod.coerce.date(),
+  "closePrice": zod.number().gt(initializeAfterburnerV5ManualPositionResponseStrategyLastSignalOneClosePriceExclusiveMin),
+  "sma100": zod.number().gt(initializeAfterburnerV5ManualPositionResponseStrategyLastSignalOneSma100ExclusiveMin),
+  "sellAsset": zod.enum(['SPXL', 'VOO']),
+  "buyAsset": zod.enum(['SPXL', 'VOO']),
+  "targetPosition": zod.enum(['SPXL', 'VOO']),
+  "executionAt": zod.coerce.date()
+}).nullable(),
+  "updatedAt": zod.coerce.date().nullable()
+})
 })
 
 

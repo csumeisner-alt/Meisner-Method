@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AfterburnerStrategyStatus } from './afterburnerStrategyStatus';
 import type { OperationFastAndFuriousPrice } from './operationFastAndFuriousPrice';
 
 export interface OperationFastAndFuriousDashboard {
@@ -13,4 +14,5 @@ export interface OperationFastAndFuriousDashboard {
      * @maxItems 2
      */
   quotes: OperationFastAndFuriousPrice[];
+  strategy: AfterburnerStrategyStatus;
 }

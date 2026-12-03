@@ -20,6 +20,8 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AfterburnerManualInitializationRequest,
+  AfterburnerManualInitializationResponse,
   AnalysisError,
   AnalysisResult,
   AnalyzeStockRequest,
@@ -3835,7 +3837,7 @@ export const getGetOperationFastAndFuriousDashboardUrl = () => {
 }
 
 /**
- * Verifies the shared access PIN and returns current VOO and SPXL prices without requiring an account.
+ * Verifies the shared access PIN and returns current VOO/SPXL prices with the persisted AFTERBURNER 1 V5 strategy state. No account is required.
  * @summary Get the PIN-protected Operation Fast and Furious dashboard
  */
 export const getOperationFastAndFuriousDashboard = async (operationFastAndFuriousDashboardRequest: OperationFastAndFuriousDashboardRequest, options?: RequestInit): Promise<OperationFastAndFuriousDashboard> => {
@@ -3896,6 +3898,78 @@ export const useGetOperationFastAndFuriousDashboard = <TError = ErrorType<Analys
         TContext
       > => {
       return useMutation(getGetOperationFastAndFuriousDashboardMutationOptions(options));
+    }
+
+export const getInitializeAfterburnerV5ManualPositionUrl = () => {
+
+
+
+
+  return `/api/operation-fast-and-furious/initialize`
+}
+
+/**
+ * Requires the shared dashboard PIN. Only works before the strategy has an initialized position. Records a shared recommendation, not any user's actual holdings, and emits no signal or notification.
+ * @summary Manually initialize the shared V5 position when history cannot do so
+ */
+export const initializeAfterburnerV5ManualPosition = async (afterburnerManualInitializationRequest: AfterburnerManualInitializationRequest, options?: RequestInit): Promise<AfterburnerManualInitializationResponse> => {
+
+  return customFetch<AfterburnerManualInitializationResponse>(getInitializeAfterburnerV5ManualPositionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(afterburnerManualInitializationRequest)
+  }
+);}
+
+
+
+
+
+export const getInitializeAfterburnerV5ManualPositionMutationOptions = <TError = ErrorType<AnalysisError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof initializeAfterburnerV5ManualPosition>>, TError,{data: BodyType<AfterburnerManualInitializationRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof initializeAfterburnerV5ManualPosition>>, TError,{data: BodyType<AfterburnerManualInitializationRequest>}, TContext> => {
+
+const mutationKey = ['initializeAfterburnerV5ManualPosition'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof initializeAfterburnerV5ManualPosition>>, {data: BodyType<AfterburnerManualInitializationRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  initializeAfterburnerV5ManualPosition(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type InitializeAfterburnerV5ManualPositionMutationResult = NonNullable<Awaited<ReturnType<typeof initializeAfterburnerV5ManualPosition>>>
+    export type InitializeAfterburnerV5ManualPositionMutationBody = BodyType<AfterburnerManualInitializationRequest>
+    export type InitializeAfterburnerV5ManualPositionMutationError = ErrorType<AnalysisError>
+
+    /**
+ * @summary Manually initialize the shared V5 position when history cannot do so
+ */
+export const useInitializeAfterburnerV5ManualPosition = <TError = ErrorType<AnalysisError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof initializeAfterburnerV5ManualPosition>>, TError,{data: BodyType<AfterburnerManualInitializationRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof initializeAfterburnerV5ManualPosition>>,
+        TError,
+        {data: BodyType<AfterburnerManualInitializationRequest>},
+        TContext
+      > => {
+      return useMutation(getInitializeAfterburnerV5ManualPositionMutationOptions(options));
     }
 
 export const getGetMarketPulseUrl = () => {

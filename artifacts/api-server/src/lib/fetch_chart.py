@@ -68,12 +68,22 @@ def moving_average(closes, period):
         result[i] = round(sum(window) / period, 4)
     return result
 
-def fetch_chart(symbol, period, interval):
+
+def fetch_chart_history(symbol, period, interval):
+    """Fetch raw Yahoo OHLCV history shared by chart and strategy consumers."""
     import yfinance as yf
 
-    ticker = yf.Ticker(symbol)
+    return yf.Ticker(symbol).history(
+        period=period,
+        interval=interval,
+        auto_adjust=False,
+        actions=True,
+    )
+
+
+def fetch_chart(symbol, period, interval):
     # Keep raw OHLC values distinct from the provider's dividend/split-adjusted close.
-    hist = ticker.history(period=period, interval=interval, auto_adjust=False, actions=True)
+    hist = fetch_chart_history(symbol, period, interval)
 
     if hist.empty:
         print(json.dumps({"error": f"No data for {symbol}"}))

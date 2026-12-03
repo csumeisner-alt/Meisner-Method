@@ -30,16 +30,22 @@ test("settings row uses the supplied artwork and removes the VOO/SPXL dashboard 
 
 test("dashboard checks the PIN through the API and never stores or ships it in the mobile bundle", () => {
   assert.match(screen, /useGetOperationFastAndFuriousDashboard/);
+  assert.match(screen, /useInitializeAfterburnerV5ManualPosition/);
   assert.match(screen, /fetchDashboard\(\{ data: \{ pin: pinValue \} \}\)/);
   assert.match(screen, /keyboardType="number-pad"/);
   assert.match(screen, /secureTextEntry/);
   assert.doesNotMatch(screen, /7373|OPERATION_FAST_AND_FURIOUS_PIN|AsyncStorage/);
 });
 
-test("dashboard displays both requested prices, refreshes every two minutes, and avoids promising signals", () => {
+test("dashboard displays both prices and V5 status without enabling account actions", () => {
   assert.match(screen, /REFRESH_INTERVAL_MS = 2 \* 60_000/);
   assert.match(screen, /AppState\.addEventListener/);
   assert.match(screen, /testID=\{`operation-fast-and-furious-\$\{quote\.symbol\.toLowerCase\(\)\}-quote`\}/);
   assert.match(screen, /quote\.symbol/);
-  assert.match(screen, /Buy and sell signals or alerts are not active yet/);
+  assert.match(screen, /afterburner1-strategy-status/);
+  assert.match(screen, /DATA UNAVAILABLE/);
+  assert.match(screen, /Official V5 strategy · VOO SMA100/);
+  assert.match(screen, /afterburner1-manual-initialize-\$\{position\.toLowerCase\(\)\}/);
+  assert.match(screen, /Choose the shared strategy baseline manually/);
+  assert.match(screen, /does not place trades, change account balances, or send notifications/);
 });

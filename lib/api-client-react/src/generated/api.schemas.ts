@@ -1097,6 +1097,113 @@ export interface OperationFastAndFuriousDashboardRequest {
   pin: string;
 }
 
+export type AfterburnerManualInitializationRequestInitialPosition = typeof AfterburnerManualInitializationRequestInitialPosition[keyof typeof AfterburnerManualInitializationRequestInitialPosition];
+
+
+export const AfterburnerManualInitializationRequestInitialPosition = {
+  SPXL: 'SPXL',
+  VOO: 'VOO',
+} as const;
+
+export interface AfterburnerManualInitializationRequest {
+  /** @pattern ^[0-9]{4}$ */
+  pin: string;
+  initialPosition: AfterburnerManualInitializationRequestInitialPosition;
+}
+
+export type AfterburnerStrategyStatusStatus = typeof AfterburnerStrategyStatusStatus[keyof typeof AfterburnerStrategyStatusStatus];
+
+
+export const AfterburnerStrategyStatusStatus = {
+  ready: 'ready',
+  data_unavailable: 'data_unavailable',
+} as const;
+
+export type AfterburnerStrategyStatusInitializationStatus = typeof AfterburnerStrategyStatusInitializationStatus[keyof typeof AfterburnerStrategyStatusInitializationStatus];
+
+
+export const AfterburnerStrategyStatusInitializationStatus = {
+  uninitialized: 'uninitialized',
+  initialized: 'initialized',
+  manual_initialization_required: 'manual_initialization_required',
+} as const;
+
+export type AfterburnerStrategyStatusCurrentPosition = typeof AfterburnerStrategyStatusCurrentPosition[keyof typeof AfterburnerStrategyStatusCurrentPosition] | null;
+
+
+export const AfterburnerStrategyStatusCurrentPosition = {
+  SPXL: 'SPXL',
+  VOO: 'VOO',
+} as const;
+
+export type AfterburnerStrategyStatusPendingDirection = typeof AfterburnerStrategyStatusPendingDirection[keyof typeof AfterburnerStrategyStatusPendingDirection] | null;
+
+
+export const AfterburnerStrategyStatusPendingDirection = {
+  above: 'above',
+  below: 'below',
+} as const;
+
+export type AfterburnerStrategySignalType = typeof AfterburnerStrategySignalType[keyof typeof AfterburnerStrategySignalType];
+
+
+export const AfterburnerStrategySignalType = {
+  BUY: 'BUY',
+  SELL: 'SELL',
+} as const;
+
+export type AfterburnerStrategySignalSellAsset = typeof AfterburnerStrategySignalSellAsset[keyof typeof AfterburnerStrategySignalSellAsset];
+
+
+export const AfterburnerStrategySignalSellAsset = {
+  SPXL: 'SPXL',
+  VOO: 'VOO',
+} as const;
+
+export type AfterburnerStrategySignalBuyAsset = typeof AfterburnerStrategySignalBuyAsset[keyof typeof AfterburnerStrategySignalBuyAsset];
+
+
+export const AfterburnerStrategySignalBuyAsset = {
+  SPXL: 'SPXL',
+  VOO: 'VOO',
+} as const;
+
+export type AfterburnerStrategySignalTargetPosition = typeof AfterburnerStrategySignalTargetPosition[keyof typeof AfterburnerStrategySignalTargetPosition];
+
+
+export const AfterburnerStrategySignalTargetPosition = {
+  SPXL: 'SPXL',
+  VOO: 'VOO',
+} as const;
+
+export interface AfterburnerStrategySignal {
+  type: AfterburnerStrategySignalType;
+  confirmationSession: string;
+  /** @exclusiveMinimum 0 */
+  closePrice: number;
+  /** @exclusiveMinimum 0 */
+  sma100: number;
+  sellAsset: AfterburnerStrategySignalSellAsset;
+  buyAsset: AfterburnerStrategySignalBuyAsset;
+  targetPosition: AfterburnerStrategySignalTargetPosition;
+  executionAt: string;
+}
+
+export interface AfterburnerStrategyStatus {
+  status: AfterburnerStrategyStatusStatus;
+  initializationStatus: AfterburnerStrategyStatusInitializationStatus;
+  currentPosition: AfterburnerStrategyStatusCurrentPosition;
+  pendingDirection: AfterburnerStrategyStatusPendingDirection;
+  pendingSession: string | null;
+  latestCompletedSession: string | null;
+  lastSignal: AfterburnerStrategySignal | null;
+  updatedAt: string | null;
+}
+
+export interface AfterburnerManualInitializationResponse {
+  strategy: AfterburnerStrategyStatus;
+}
+
 export type OperationFastAndFuriousPriceSymbol = typeof OperationFastAndFuriousPriceSymbol[keyof typeof OperationFastAndFuriousPriceSymbol];
 
 
@@ -1118,6 +1225,7 @@ export interface OperationFastAndFuriousDashboard {
      * @maxItems 2
      */
   quotes: OperationFastAndFuriousPrice[];
+  strategy: AfterburnerStrategyStatus;
 }
 
 export interface AnalyzeStockRequest {

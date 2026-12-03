@@ -24,6 +24,12 @@ import { purgeExpiredEventArenaEntries } from "./lib/eventArenaRetention.js";
 import { prepareLightningRoundEvents } from "./routes/eventArenaRoutes.js";
 import { fetchYahooChartPrice } from "./lib/marketPrice.js";
 import { sendExpoPushRequest } from "./lib/expoPushRequest.js";
+import { fetchAfterburnerHistory } from "./lib/afterburnerHistoryProvider.js";
+import {
+  markAfterburnerDataUnavailable,
+  runAfterburnerV5Cycle,
+} from "./lib/afterburnerStrategyStore.js";
+import { InvalidAfterburnerHistoryError } from "./lib/afterburnerV5.js";
 import { processDueLightningRoundOrders } from "./lib/lightningRoundExecution.js";
 import {
   runLightningRoundCompletionCycle,
@@ -182,6 +188,47 @@ async function runAlertCheck(): Promise<void> {
     // succeeded.
     lastCycleCompletedAt = Date.now();
     alertCheckRunning = false;
+  }
+}
+
+let afterburnerCycleRunning = false;
+
+async function runAfterburnerStrategyCycle(): Promise<void> {
+  if (afterburnerCycleRunning) return;
+  afterburnerCycleRunning = true;
+  try {
+    const history = await fetchAfterburnerHistory();
+    const result = await runAfterburnerV5Cycle(pool, history);
+    logger.info(
+      {
+        initializationStatus: result.state.initializationStatus,
+        dataStatus: result.state.dataStatus,
+        currentPosition: result.state.currentPosition,
+        latestCompletedSession: result.state.latestCompletedSession,
+        initializedFromHistory: result.initializedFromHistory,
+        confirmedSignals: result.signals.length,
+      },
+      "[afterburner] V5 strategy cycle completed",
+    );
+    for (const signal of result.signals) {
+      logger.info(
+        { signal },
+        "[afterburner] V5 position transition confirmed; no trade or notification was sent",
+      );
+    }
+  } catch (error) {
+    try {
+      await markAfterburnerDataUnavailable(
+        pool,
+        () => new Date(),
+        error instanceof InvalidAfterburnerHistoryError,
+      );
+    } catch (storeError) {
+      logger.warn({ err: storeError }, "[afterburner] could not persist data-unavailable status");
+    }
+    logger.warn({ err: error }, "[afterburner] V5 strategy data is unavailable; no signal generated");
+  } finally {
+    afterburnerCycleRunning = false;
   }
 }
 
@@ -458,6 +505,7 @@ async function main(): Promise<void> {
     await sendDueLightningRoundCompletionNotices();
     await runEventArenaCleanupIfDue();
     await runAlertCheck();
+    await runAfterburnerStrategyCycle();
     await sleep(CHECK_INTERVAL_MS);
   }
 }

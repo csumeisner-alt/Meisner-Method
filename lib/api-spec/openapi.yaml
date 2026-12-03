@@ -1404,7 +1404,7 @@ paths:
       operationId: getOperationFastAndFuriousDashboard
       tags: [stocks]
       summary: Get the PIN-protected Operation Fast and Furious dashboard
-      description: Verifies the shared access PIN and returns current VOO and SPXL prices without requiring an account.
+      description: Verifies the shared access PIN and returns current VOO/SPXL prices with the persisted AFTERBURNER 1 V5 strategy state. No account is required.
       parameters:
         - in: header
           name: X-Operation-Client-Id
@@ -1422,7 +1422,7 @@ paths:
               $ref: "#/components/schemas/OperationFastAndFuriousDashboardRequest"
       responses:
         "200":
-          description: Current VOO and SPXL prices
+          description: Current VOO and SPXL prices and AFTERBURNER 1 strategy status
           content:
             application/json:
               schema:
@@ -1447,6 +1447,64 @@ paths:
                 $ref: "#/components/schemas/AnalysisError"
         "503":
           description: PIN verification or market quotes are unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisError"
+  /operation-fast-and-furious/initialize:
+    post:
+      operationId: initializeAfterburnerV5ManualPosition
+      tags: [stocks]
+      summary: Manually initialize the shared V5 position when history cannot do so
+      description: Requires the shared dashboard PIN. Only works before the strategy has an initialized position. Records a shared recommendation, not any user's actual holdings, and emits no signal or notification.
+      parameters:
+        - in: header
+          name: X-Operation-Client-Id
+          required: true
+          schema:
+            type: string
+            minLength: 12
+            maxLength: 128
+            pattern: "^[A-Za-z0-9._-]+$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AfterburnerManualInitializationRequest"
+      responses:
+        "200":
+          description: Shared strategy position was initialized without a signal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AfterburnerManualInitializationResponse"
+        "400":
+          description: Client identifier or selected position is invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisError"
+        "401":
+          description: Access PIN is invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisError"
+        "409":
+          description: Strategy is already initialized and cannot be manually reset
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisError"
+        "429":
+          description: Too many invalid PIN attempts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisError"
+        "503":
+          description: Validated VOO history is unavailable
           content:
             application/json:
               schema:
@@ -2747,6 +2805,24 @@ components:
           pattern: "^[0-9]{4}$"
       required: [pin]
 
+    AfterburnerManualInitializationRequest:
+      type: object
+      properties:
+        pin:
+          type: string
+          pattern: "^[0-9]{4}$"
+        initialPosition:
+          type: string
+          enum: [SPXL, VOO]
+      required: [pin, initialPosition]
+
+    AfterburnerManualInitializationResponse:
+      type: object
+      properties:
+        strategy:
+          $ref: "#/components/schemas/AfterburnerStrategyStatus"
+      required: [strategy]
+
     OperationFastAndFuriousPrice:
       type: object
       properties:
@@ -2772,7 +2848,89 @@ components:
           maxItems: 2
           items:
             $ref: "#/components/schemas/OperationFastAndFuriousPrice"
-      required: [quotes]
+        strategy:
+          $ref: "#/components/schemas/AfterburnerStrategyStatus"
+      required: [quotes, strategy]
+
+    AfterburnerStrategyStatus:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [ready, data_unavailable]
+        initializationStatus:
+          type: string
+          enum: [uninitialized, initialized, manual_initialization_required]
+        currentPosition:
+          type: string
+          enum: [SPXL, VOO]
+          nullable: true
+        pendingDirection:
+          type: string
+          enum: [above, below]
+          nullable: true
+        pendingSession:
+          type: string
+          format: date
+          nullable: true
+        latestCompletedSession:
+          type: string
+          format: date
+          nullable: true
+        lastSignal:
+          allOf:
+            - $ref: "#/components/schemas/AfterburnerStrategySignal"
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+        - status
+        - initializationStatus
+        - currentPosition
+        - pendingDirection
+        - pendingSession
+        - latestCompletedSession
+        - lastSignal
+        - updatedAt
+
+    AfterburnerStrategySignal:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [BUY, SELL]
+        confirmationSession:
+          type: string
+          format: date
+        closePrice:
+          type: number
+          exclusiveMinimum: 0
+        sma100:
+          type: number
+          exclusiveMinimum: 0
+        sellAsset:
+          type: string
+          enum: [SPXL, VOO]
+        buyAsset:
+          type: string
+          enum: [SPXL, VOO]
+        targetPosition:
+          type: string
+          enum: [SPXL, VOO]
+        executionAt:
+          type: string
+          format: date-time
+      required:
+        - type
+        - confirmationSession
+        - closePrice
+        - sma100
+        - sellAsset
+        - buyAsset
+        - targetPosition
+        - executionAt
 
     AnalyzeStockRequest:
       type: object
