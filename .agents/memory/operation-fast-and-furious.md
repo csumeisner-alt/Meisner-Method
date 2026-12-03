@@ -46,3 +46,16 @@ traffic can instead cause shared lockouts.
 **How to apply:** Verify the actual deployment ingress with an authoritative
 source before changing proxy trust, and disclose the shared-network availability
 trade-off when production ingress remains unverified.
+
+**Persistent PIN throttling:** Treat the shared PIN as a weak guest-access gate,
+not individual authentication. Rate-limit in shared PostgreSQL state; never
+key protection solely by the caller-controlled installation ID. Keep the
+protection secret stable across instances and do not trust forwarded client
+addresses until proxy ranges are verified.
+
+**Why:** The user approved persistent throttling across restarts and instances
+after the prior lockout was bypassable by rotating installation IDs.
+
+**How to apply:** Preserve global and server-derived network budgets, hash
+network identifiers at rest, fail closed when the limiter cannot read its
+shared state, and explain shared lockout/DoS limits of the four-digit PIN.
