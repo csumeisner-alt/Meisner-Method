@@ -2850,7 +2850,18 @@ components:
             $ref: "#/components/schemas/OperationFastAndFuriousPrice"
         strategy:
           $ref: "#/components/schemas/AfterburnerStrategyStatus"
-      required: [quotes, strategy]
+        chartStatus:
+          type: string
+          enum: [available, stale, unavailable]
+        chartPoints:
+          type: array
+          items:
+            $ref: "#/components/schemas/AfterburnerDailyChartPoint"
+        signalHistory:
+          type: array
+          items:
+            $ref: "#/components/schemas/AfterburnerSignalHistoryEntry"
+      required: [quotes, strategy, chartStatus, chartPoints, signalHistory]
 
     AfterburnerStrategyStatus:
       type: object
@@ -2885,6 +2896,29 @@ components:
           type: string
           format: date-time
           nullable: true
+        freshnessStatus:
+          type: string
+          enum: [fresh, stale, unavailable]
+        latestClosePrice:
+          type: number
+          nullable: true
+          exclusiveMinimum: 0
+        latestSma100:
+          type: number
+          nullable: true
+          exclusiveMinimum: 0
+        qualifyingCloseCount:
+          type: integer
+          nullable: true
+          minimum: 0
+        qualifyingDirection:
+          type: string
+          enum: [above, below]
+          nullable: true
+        nextSessionOpenAt:
+          type: string
+          format: date-time
+          nullable: true
       required:
         - status
         - initializationStatus
@@ -2894,6 +2928,12 @@ components:
         - latestCompletedSession
         - lastSignal
         - updatedAt
+        - freshnessStatus
+        - latestClosePrice
+        - latestSma100
+        - qualifyingCloseCount
+        - qualifyingDirection
+        - nextSessionOpenAt
 
     AfterburnerStrategySignal:
       type: object
@@ -2931,6 +2971,81 @@ components:
         - buyAsset
         - targetPosition
         - executionAt
+
+    AfterburnerDailyChartPoint:
+      type: object
+      properties:
+        sessionDate:
+          type: string
+          format: date
+        closePrice:
+          type: number
+          exclusiveMinimum: 0
+        sma100:
+          type: number
+          exclusiveMinimum: 0
+      required: [sessionDate, closePrice, sma100]
+
+    AfterburnerSignalHistoryEntry:
+      type: object
+      properties:
+        signalId:
+          type: integer
+          minimum: 1
+        type:
+          type: string
+          enum: [BUY, SELL]
+        previousPosition:
+          type: string
+          enum: [SPXL, VOO]
+        newPosition:
+          type: string
+          enum: [SPXL, VOO]
+        firstQualifyingSession:
+          type: string
+          format: date
+        firstQualifyingClose:
+          type: number
+          exclusiveMinimum: 0
+        firstQualifyingSma100:
+          type: number
+          exclusiveMinimum: 0
+        confirmationSession:
+          type: string
+          format: date
+        closePrice:
+          type: number
+          exclusiveMinimum: 0
+        sma100:
+          type: number
+          exclusiveMinimum: 0
+        executionSession:
+          type: string
+          format: date
+        executionAt:
+          type: string
+          format: date-time
+        source:
+          type: string
+          enum: [reconstructed_audit, live_worker]
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - signalId
+        - type
+        - previousPosition
+        - newPosition
+        - firstQualifyingSession
+        - firstQualifyingClose
+        - firstQualifyingSma100
+        - confirmationSession
+        - closePrice
+        - sma100
+        - executionSession
+        - executionAt
+        - source
+        - createdAt
 
     AnalyzeStockRequest:
       type: object

@@ -1189,6 +1189,23 @@ export interface AfterburnerStrategySignal {
   executionAt: string;
 }
 
+export type AfterburnerStrategyStatusFreshnessStatus = typeof AfterburnerStrategyStatusFreshnessStatus[keyof typeof AfterburnerStrategyStatusFreshnessStatus];
+
+
+export const AfterburnerStrategyStatusFreshnessStatus = {
+  fresh: 'fresh',
+  stale: 'stale',
+  unavailable: 'unavailable',
+} as const;
+
+export type AfterburnerStrategyStatusQualifyingDirection = typeof AfterburnerStrategyStatusQualifyingDirection[keyof typeof AfterburnerStrategyStatusQualifyingDirection] | null;
+
+
+export const AfterburnerStrategyStatusQualifyingDirection = {
+  above: 'above',
+  below: 'below',
+} as const;
+
 export interface AfterburnerStrategyStatus {
   status: AfterburnerStrategyStatusStatus;
   initializationStatus: AfterburnerStrategyStatusInitializationStatus;
@@ -1198,6 +1215,15 @@ export interface AfterburnerStrategyStatus {
   latestCompletedSession: string | null;
   lastSignal: AfterburnerStrategySignal | null;
   updatedAt: string | null;
+  freshnessStatus: AfterburnerStrategyStatusFreshnessStatus;
+  /** @exclusiveMinimum 0 */
+  latestClosePrice: number | null;
+  /** @exclusiveMinimum 0 */
+  latestSma100: number | null;
+  /** @minimum 0 */
+  qualifyingCloseCount: number | null;
+  qualifyingDirection: AfterburnerStrategyStatusQualifyingDirection;
+  nextSessionOpenAt: string | null;
 }
 
 export interface AfterburnerManualInitializationResponse {
@@ -1219,6 +1245,77 @@ export interface OperationFastAndFuriousPrice {
   observedAt: string | null;
 }
 
+export type OperationFastAndFuriousDashboardChartStatus = typeof OperationFastAndFuriousDashboardChartStatus[keyof typeof OperationFastAndFuriousDashboardChartStatus];
+
+
+export const OperationFastAndFuriousDashboardChartStatus = {
+  available: 'available',
+  stale: 'stale',
+  unavailable: 'unavailable',
+} as const;
+
+export interface AfterburnerDailyChartPoint {
+  sessionDate: string;
+  /** @exclusiveMinimum 0 */
+  closePrice: number;
+  /** @exclusiveMinimum 0 */
+  sma100: number;
+}
+
+export type AfterburnerSignalHistoryEntryType = typeof AfterburnerSignalHistoryEntryType[keyof typeof AfterburnerSignalHistoryEntryType];
+
+
+export const AfterburnerSignalHistoryEntryType = {
+  BUY: 'BUY',
+  SELL: 'SELL',
+} as const;
+
+export type AfterburnerSignalHistoryEntryPreviousPosition = typeof AfterburnerSignalHistoryEntryPreviousPosition[keyof typeof AfterburnerSignalHistoryEntryPreviousPosition];
+
+
+export const AfterburnerSignalHistoryEntryPreviousPosition = {
+  SPXL: 'SPXL',
+  VOO: 'VOO',
+} as const;
+
+export type AfterburnerSignalHistoryEntryNewPosition = typeof AfterburnerSignalHistoryEntryNewPosition[keyof typeof AfterburnerSignalHistoryEntryNewPosition];
+
+
+export const AfterburnerSignalHistoryEntryNewPosition = {
+  SPXL: 'SPXL',
+  VOO: 'VOO',
+} as const;
+
+export type AfterburnerSignalHistoryEntrySource = typeof AfterburnerSignalHistoryEntrySource[keyof typeof AfterburnerSignalHistoryEntrySource];
+
+
+export const AfterburnerSignalHistoryEntrySource = {
+  reconstructed_audit: 'reconstructed_audit',
+  live_worker: 'live_worker',
+} as const;
+
+export interface AfterburnerSignalHistoryEntry {
+  /** @minimum 1 */
+  signalId: number;
+  type: AfterburnerSignalHistoryEntryType;
+  previousPosition: AfterburnerSignalHistoryEntryPreviousPosition;
+  newPosition: AfterburnerSignalHistoryEntryNewPosition;
+  firstQualifyingSession: string;
+  /** @exclusiveMinimum 0 */
+  firstQualifyingClose: number;
+  /** @exclusiveMinimum 0 */
+  firstQualifyingSma100: number;
+  confirmationSession: string;
+  /** @exclusiveMinimum 0 */
+  closePrice: number;
+  /** @exclusiveMinimum 0 */
+  sma100: number;
+  executionSession: string;
+  executionAt: string;
+  source: AfterburnerSignalHistoryEntrySource;
+  createdAt: string;
+}
+
 export interface OperationFastAndFuriousDashboard {
   /**
      * @minItems 2
@@ -1226,6 +1323,9 @@ export interface OperationFastAndFuriousDashboard {
      */
   quotes: OperationFastAndFuriousPrice[];
   strategy: AfterburnerStrategyStatus;
+  chartStatus: OperationFastAndFuriousDashboardChartStatus;
+  chartPoints: AfterburnerDailyChartPoint[];
+  signalHistory: AfterburnerSignalHistoryEntry[];
 }
 
 export interface AnalyzeStockRequest {

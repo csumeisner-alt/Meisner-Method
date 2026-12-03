@@ -5,7 +5,10 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AfterburnerDailyChartPoint } from './afterburnerDailyChartPoint';
+import type { AfterburnerSignalHistoryEntry } from './afterburnerSignalHistoryEntry';
 import type { AfterburnerStrategyStatus } from './afterburnerStrategyStatus';
+import type { OperationFastAndFuriousDashboardChartStatus } from './operationFastAndFuriousDashboardChartStatus';
 import type { OperationFastAndFuriousPrice } from './operationFastAndFuriousPrice';
 
 export interface OperationFastAndFuriousDashboard {
@@ -15,4 +18,7 @@ export interface OperationFastAndFuriousDashboard {
      */
   quotes: OperationFastAndFuriousPrice[];
   strategy: AfterburnerStrategyStatus;
+  chartStatus: OperationFastAndFuriousDashboardChartStatus;
+  chartPoints: AfterburnerDailyChartPoint[];
+  signalHistory: AfterburnerSignalHistoryEntry[];
 }

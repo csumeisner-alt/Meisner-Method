@@ -12,6 +12,11 @@ import {
   type AfterburnerStrategyState,
   type ValidatedAfterburnerHistory,
 } from "./afterburnerV5.ts";
+import {
+  ensureAfterburnerSignalLedger,
+  insertAfterburnerSignalLedgerEntry,
+  liveAfterburnerSignalToLedgerEntry,
+} from "./afterburnerSignalLedger.ts";
 
 type QueryResult = { rows: Array<Record<string, any>> };
 type Queryable = {
@@ -195,6 +200,7 @@ export async function runAfterburnerV5Cycle(
     rawHistory,
     now().getTime(),
   );
+  await ensureAfterburnerSignalLedger(pool);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -232,6 +238,13 @@ export async function runAfterburnerV5Cycle(
           reason: "no_confirmed_regime" as const,
         }
         : initializeAfterburnerFromHistory(history, now);
+    const signalCreatedAt = now().toISOString();
+    for (const signal of result.signals) {
+      await insertAfterburnerSignalLedgerEntry(
+        client,
+        liveAfterburnerSignalToLedgerEntry(signal, history.candles, signalCreatedAt),
+      );
+    }
     await writeState(client, result.state);
     await client.query("COMMIT");
     return result;

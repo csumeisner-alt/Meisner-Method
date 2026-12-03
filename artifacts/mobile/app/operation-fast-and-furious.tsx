@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -15,6 +16,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   useInitializeAfterburnerV5ManualPosition,
   useGetOperationFastAndFuriousDashboard,
+  type AfterburnerDailyChartPoint,
+  type AfterburnerSignalHistoryEntry,
   type AfterburnerStrategyStatus,
   type OperationFastAndFuriousDashboard,
 } from '@workspace/api-client-react';
@@ -22,6 +25,7 @@ import { useColors } from '@/hooks/useColors';
 import { AmericanSteelBackground } from '@/components/AmericanSteelBackground';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { getInstallationId } from '@/lib/installation';
+import { AfterburnerStrategyChart } from '@/components/AfterburnerStrategyChart';
 
 const REFRESH_INTERVAL_MS = 2 * 60_000;
 
@@ -33,14 +37,19 @@ function formatPrice(price: number | null) {
 
 function formatCheckedAt(value: string | null) {
   if (!value || !Number.isFinite(Date.parse(value))) return 'Not available';
-  return new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return new Date(value).toLocaleString([], {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
 }
 
 function formatSessionDate(value: string | null) {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return 'Unavailable';
   const date = new Date(`${value}T12:00:00.000Z`);
   return Number.isFinite(date.getTime())
-    ? date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
+    ? date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
     : 'Unavailable';
 }
 
@@ -55,6 +64,7 @@ export default function OperationFastAndFuriousScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colors = useColors();
+  const window = useWindowDimensions();
   const [focused, setFocused] = useState(false);
   const [installationId, setInstallationId] = useState('');
   const { mutateAsync: fetchDashboard, reset: resetDashboardMutation } = useGetOperationFastAndFuriousDashboard({
@@ -71,6 +81,10 @@ export default function OperationFastAndFuriousScreen() {
   const [authorized, setAuthorized] = useState(false);
   const [quotes, setQuotes] = useState<OperationFastAndFuriousDashboard['quotes']>([]);
   const [strategy, setStrategy] = useState<AfterburnerStrategyStatus | null>(null);
+  const [chartStatus, setChartStatus] = useState<OperationFastAndFuriousDashboard['chartStatus']>('unavailable');
+  const [chartPoints, setChartPoints] = useState<AfterburnerDailyChartPoint[]>([]);
+  const [signalHistory, setSignalHistory] = useState<AfterburnerSignalHistoryEntry[]>([]);
+  const [historyExpanded, setHistoryExpanded] = useState(false);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -96,6 +110,9 @@ export default function OperationFastAndFuriousScreen() {
       const response = await fetchDashboard({ data: { pin: pinValue } });
       setQuotes(response.quotes);
       setStrategy(response.strategy);
+      setChartStatus(response.chartStatus);
+      setChartPoints(response.chartPoints);
+      setSignalHistory(response.signalHistory);
       const latestObservation = response.quotes
         .map((quote) => quote.observedAt)
         .filter((value): value is string => value != null)
@@ -118,6 +135,12 @@ export default function OperationFastAndFuriousScreen() {
       } else {
         setError('Could not load current prices. Check your connection and try again.');
       }
+      setQuotes([]);
+      setStrategy(null);
+      setChartStatus('unavailable');
+      setChartPoints([]);
+      setSignalHistory([]);
+      setCheckedAt(null);
       if (status === 401) setAuthorized(false);
       return false;
     } finally {
@@ -166,6 +189,10 @@ export default function OperationFastAndFuriousScreen() {
     setAuthorized(false);
     setQuotes([]);
     setStrategy(null);
+    setChartStatus('unavailable');
+    setChartPoints([]);
+    setSignalHistory([]);
+    setHistoryExpanded(false);
     setCheckedAt(null);
     setError('');
     resetDashboardMutation();
@@ -193,6 +220,12 @@ export default function OperationFastAndFuriousScreen() {
     };
   }, [authorized, focused, pin, refreshPrices]);
 
+  const contentWidth = Math.min(window.width - 36, 720);
+  const strategyIsCurrent = strategy?.status === 'ready'
+    && strategy.freshnessStatus === 'fresh'
+    && strategy.currentPosition !== null;
+  const visibleSignals = historyExpanded ? signalHistory : signalHistory.slice(0, 5);
+
   return (
     <AmericanSteelBackground>
       <KeyboardAwareScrollViewCompat
@@ -214,7 +247,7 @@ export default function OperationFastAndFuriousScreen() {
             <Feather name="arrow-left" size={20} color={colors.foreground} />
           </Pressable>
           <View style={styles.headerCopy}>
-            <Text style={[styles.kicker, { color: colors.primary }]}>MARKET DASHBOARD</Text>
+            <Text style={[styles.kicker, { color: colors.primary }]}>MARKET COMMAND</Text>
             <Text style={[styles.title, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>
               Operation Fast and Furious
             </Text>
@@ -256,7 +289,7 @@ export default function OperationFastAndFuriousScreen() {
                 <Text style={[styles.quoteCaption, { color: colors.mutedForeground }]}>Preparing this device…</Text>
               </View>
             )}
-            {!!error && <Text testID="operation-fast-and-furious-error" style={styles.error}>{error}</Text>}
+            {!!error && <Text testID="operation-fast-and-furious-error" style={[styles.error, { color: colors.destructive }]}>{error}</Text>}
             <Pressable
               testID="operation-fast-and-furious-unlock"
               accessibilityRole="button"
@@ -275,70 +308,91 @@ export default function OperationFastAndFuriousScreen() {
           </View>
         ) : (
           <>
-            <View style={[styles.statusCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <View style={styles.statusHeader}>
-                <View style={styles.statusDot} />
-                <Text style={[styles.statusLabel, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>
-                  CURRENT MARKET PRICES
-                </Text>
-              </View>
-              <Text style={[styles.updatedAt, { color: colors.mutedForeground }]}>
-                Checked {formatCheckedAt(checkedAt)}
-              </Text>
-            </View>
-
-            <View style={styles.quoteRow}>
-              {quotes.map((quote) => (
-                <View
-                  key={quote.symbol}
-                  testID={`operation-fast-and-furious-${quote.symbol.toLowerCase()}-quote`}
-                  style={[styles.quoteCard, { backgroundColor: colors.card, borderColor: colors.border }]}
-                >
-                  <Text style={[styles.symbol, { color: colors.primary, fontFamily: 'Inter_700Bold' }]}>
-                    {quote.symbol}
-                  </Text>
-                  <Text style={[styles.price, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]} numberOfLines={1} adjustsFontSizeToFit>
-                    {formatPrice(quote.currentPrice)}
-                  </Text>
-                  <Text style={[styles.quoteCaption, { color: colors.mutedForeground }]}>Current price</Text>
-                </View>
-              ))}
-            </View>
-
             <View
               testID="afterburner1-strategy-status"
               accessibilityLiveRegion="polite"
-              style={[styles.strategyCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+              style={[
+                styles.positionHero,
+                { backgroundColor: colors.card, borderColor: strategyIsCurrent ? colors.primary : colors.border },
+              ]}
             >
-              <View style={styles.strategyHeader}>
-                <View style={[styles.strategyIcon, { backgroundColor: colors.primary + '20' }]}>
-                  <Feather name="activity" size={18} color={colors.primary} />
+              <View style={styles.heroTopline}>
+                <View style={styles.heroHeading}>
+                  <Text style={[styles.kicker, { color: colors.primary }]}>AFTERBURNER 1 · V5</Text>
+                  <Text style={[styles.strategyMeta, { color: colors.mutedForeground }]}>VOO 100-day trend strategy</Text>
                 </View>
-                <View style={styles.strategyHeading}>
-                  <Text style={[styles.strategyName, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>
-                    AFTERBURNER 1
-                  </Text>
-                  <Text style={[styles.strategyMeta, { color: colors.mutedForeground }]}>
-                    Official V5 strategy · VOO SMA100
+                <View style={[
+                  styles.freshnessBadge,
+                  { backgroundColor: strategy?.freshnessStatus === 'stale' ? colors.sellBg : colors.secondary },
+                ]}>
+                  <View style={[
+                    styles.freshnessDot,
+                    { backgroundColor: strategy?.freshnessStatus === 'fresh' ? colors.buyColor : colors.destructive },
+                  ]} />
+                  <Text style={[
+                    styles.freshnessLabel,
+                    { color: strategy?.freshnessStatus === 'fresh' ? colors.buyColor : colors.destructive },
+                  ]}>
+                    {strategy?.freshnessStatus === 'fresh'
+                      ? 'FRESH DATA'
+                      : strategy?.freshnessStatus === 'stale'
+                        ? 'STALE DATA'
+                        : 'DATA UNAVAILABLE'}
                   </Text>
                 </View>
               </View>
-              {strategy?.status !== 'ready' || !strategy.currentPosition ? (
-                <View style={styles.strategyUnavailable}>
-                  <Text style={[styles.unavailableTitle, { color: '#ff858b', fontFamily: 'Inter_700Bold' }]}>
-                    DATA UNAVAILABLE
+              {strategyIsCurrent ? (
+                <>
+                  <Text style={[styles.positionEyebrow, { color: colors.mutedForeground }]}>CURRENT RECOMMENDED POSITION</Text>
+                  <Text
+                    testID="afterburner1-current-position"
+                    style={[
+                      styles.positionValue,
+                      {
+                        color: strategy.currentPosition === 'SPXL' ? colors.buyColor : colors.primary,
+                        fontFamily: 'Inter_700Bold',
+                      },
+                    ]}
+                  >
+                    100% {strategy.currentPosition}
+                  </Text>
+                  <Text style={[styles.heroFootnote, { color: colors.mutedForeground }]}>
+                    Shared strategy recommendation · not a statement of anyone’s holdings
+                  </Text>
+                  <Text style={[styles.heroFootnote, { color: colors.mutedForeground }]}>
+                    V5 data through {formatSessionDate(strategy.latestCompletedSession)}
+                  </Text>
+                  {!!strategy.pendingDirection && (
+                    <View style={[styles.pendingNotice, { borderColor: colors.border }]}>
+                      <Feather name="clock" size={16} color={colors.primary} />
+                      <View style={styles.pendingCopy}>
+                        <Text style={[styles.pendingTitle, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>
+                          Confirmation pending · {strategy.qualifyingCloseCount ?? 1} of 2 closes
+                        </Text>
+                        <Text style={[styles.strategyMeta, { color: colors.mutedForeground }]}>
+                          VOO closed {strategy.pendingDirection} SMA100 on {formatSessionDate(strategy.pendingSession)}. Next check: {formatExecutionTime(strategy.nextSessionOpenAt ?? '')}.
+                        </Text>
+                      </View>
+                    </View>
+                  )}
+                </>
+              ) : (
+                <View style={styles.unavailableBlock}>
+                  <Text style={[styles.unavailableTitle, { color: strategy?.freshnessStatus === 'stale' ? colors.gradeCaution : colors.destructive, fontFamily: 'Inter_700Bold' }]}>
+                    {strategy?.freshnessStatus === 'stale' ? 'STALE DATA' : 'DATA UNAVAILABLE'}
                   </Text>
                   <Text style={[styles.body, { color: colors.mutedForeground }]}>
                     {strategy?.initializationStatus === 'manual_initialization_required'
-                      ? 'Historical VOO data could not establish a confirmed V5 starting position. Choose the shared strategy baseline manually. This does not describe anyone’s holdings.'
-                      : strategy?.currentPosition
-                        ? `Last stored position: 100% ${strategy.currentPosition}. No new signals will be generated until validated daily data is available.`
-                        : 'Waiting for enough validated, completed VOO daily closes to establish the V5 position. No signals will be generated.'}
+                      ? 'Historical VOO data could not establish a confirmed V5 starting position. Choose the shared baseline manually; this does not describe anyone’s holdings.'
+                      : strategy?.freshnessStatus === 'stale'
+                        ? 'The saved position is not current. Waiting for validated daily VOO data and strategy state to catch up.'
+                        : 'A current strategy position cannot be verified. No price, SMA100, or position is being estimated.'}
                   </Text>
-                  {strategy?.initializationStatus === 'manual_initialization_required' && (
+                  {strategy?.initializationStatus === 'manual_initialization_required'
+                    && strategy.freshnessStatus === 'fresh' && (
                     <>
                       <Text style={[styles.strategyMeta, { color: colors.mutedForeground }]}>
-                        Choose the official V5 starting position for all dashboard viewers. Initialization creates no signal or notification.
+                        Manual initialization sets the shared strategy baseline only. It creates no signal or notification.
                       </Text>
                       <View style={styles.manualPositionRow}>
                         {(['SPXL', 'VOO'] as const).map((position) => (
@@ -363,63 +417,191 @@ export default function OperationFastAndFuriousScreen() {
                     </>
                   )}
                 </View>
-              ) : (
-                <>
-                  <View style={styles.positionSummary}>
-                    <Text style={[styles.strategyMeta, { color: colors.mutedForeground }]}>CURRENT STRATEGY POSITION</Text>
-                    <Text testID="afterburner1-current-position" style={[styles.positionValue, { color: colors.primary, fontFamily: 'Inter_700Bold' }]}>
-                      100% {strategy.currentPosition}
-                    </Text>
-                    <Text style={[styles.strategyMeta, { color: colors.mutedForeground }]}>
-                      Based on completed closes through {formatSessionDate(strategy.latestCompletedSession)}
-                    </Text>
-                  </View>
-                  {!!strategy.pendingDirection && (
-                    <View style={[styles.pendingNotice, { borderColor: colors.border }]}>
-                      <Feather name="clock" size={15} color={colors.primary} />
-                      <Text style={[styles.pendingText, { color: colors.mutedForeground }]}>
-                        Pending confirmation: VOO closed {strategy.pendingDirection} SMA100 on {formatSessionDate(strategy.pendingSession)}. One more consecutive close is required.
-                      </Text>
-                    </View>
-                  )}
-                  {!!strategy.lastSignal && (
-                    <View style={[styles.signalCard, { backgroundColor: colors.background, borderColor: colors.border }]}>
-                      <Text style={[styles.signalTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>
-                        Confirmed {strategy.lastSignal.type} signal · {formatSessionDate(strategy.lastSignal.confirmationSession)}
-                      </Text>
-                      <Text style={[styles.body, { color: colors.mutedForeground }]}>
-                        Sell 100% {strategy.lastSignal.sellAsset} and buy 100% {strategy.lastSignal.buyAsset}.
-                      </Text>
-                      <Text style={[styles.strategyMeta, { color: colors.mutedForeground }]}>
-                        Recommended execution: {formatExecutionTime(strategy.lastSignal.executionAt)}
-                      </Text>
-                    </View>
-                  )}
-                </>
               )}
             </View>
 
-            {!!error && <Text testID="operation-fast-and-furious-error" style={styles.error}>{error}</Text>}
+            {!!error && <Text testID="operation-fast-and-furious-error" style={[styles.error, { color: colors.destructive }]}>{error}</Text>}
+
+            <View style={styles.sectionHeading}>
+              <View>
+                <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>LIVE MARKET</Text>
+                <Text style={[styles.sectionCaption, { color: colors.mutedForeground }]}>
+                  Live quotes are separate from completed daily signals
+                </Text>
+              </View>
+              <Text style={[styles.updatedAt, { color: colors.mutedForeground }]}>Checked {formatCheckedAt(checkedAt)}</Text>
+            </View>
+            <View style={styles.quoteRow}>
+              {(['VOO', 'SPXL'] as const).map((symbol) => {
+                const quote = quotes.find((entry) => entry.symbol === symbol);
+                const observed = quote?.observedAt ? Date.parse(quote.observedAt) : NaN;
+                const isQuoteFresh = quote?.currentPrice != null
+                  && Number.isFinite(observed)
+                  && Date.now() - observed <= 5 * 60_000
+                  && observed <= Date.now() + 60_000;
+                const isQuoteStale = quote?.currentPrice != null && !isQuoteFresh;
+                return (
+                  <View
+                    key={symbol}
+                    testID={`operation-fast-and-furious-${symbol.toLowerCase()}-quote`}
+                    style={[styles.quoteCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+                  >
+                    <View style={styles.quoteTopline}>
+                      <Text style={[styles.symbol, { color: colors.primary, fontFamily: 'Inter_700Bold' }]}>{symbol}</Text>
+                      {isQuoteFresh && <View style={[styles.liveDot, { backgroundColor: colors.buyColor }]} />}
+                    </View>
+                    <Text
+                      testID={`afterburner1-${symbol.toLowerCase()}-price`}
+                      style={[
+                        styles.price,
+                        { color: isQuoteFresh ? colors.foreground : isQuoteStale ? colors.gradeCaution : colors.mutedForeground, fontFamily: 'Inter_700Bold' },
+                      ]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                    >
+                      {isQuoteFresh
+                        ? formatPrice(quote?.currentPrice ?? null)
+                        : isQuoteStale ? 'STALE DATA' : 'DATA UNAVAILABLE'}
+                    </Text>
+                    <Text style={[styles.quoteCaption, { color: colors.mutedForeground }]}>
+                      {isQuoteFresh
+                        ? `Live quote · ${formatCheckedAt(quote?.observedAt ?? null)}`
+                        : isQuoteStale
+                          ? `Last seen ${formatPrice(quote?.currentPrice ?? null)} · ${formatCheckedAt(quote?.observedAt ?? null)}`
+                          : 'Live quote unavailable'}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+
+            <View style={styles.metricsGrid}>
+              <MetricCard
+                label="LATEST VOO CLOSE"
+                value={chartStatus === 'available' && strategy?.latestClosePrice != null
+                  ? formatPrice(strategy.latestClosePrice)
+                  : chartStatus === 'stale' ? 'STALE DATA' : 'DATA UNAVAILABLE'}
+                detail={chartStatus === 'available'
+                  ? formatSessionDate(strategy?.latestCompletedSession ?? null)
+                  : 'Completed daily candle only'}
+                colors={colors}
+              />
+              <MetricCard
+                label="SMA100"
+                value={chartStatus === 'available' && strategy?.latestSma100 != null
+                  ? formatPrice(strategy.latestSma100)
+                  : chartStatus === 'stale' ? 'STALE DATA' : 'DATA UNAVAILABLE'}
+                detail="100 completed VOO closes"
+                colors={colors}
+              />
+              <MetricCard
+                label="QUALIFYING CLOSES"
+                value={chartStatus === 'available' && strategy?.qualifyingCloseCount != null
+                  ? `${strategy.qualifyingCloseCount} ${strategy.qualifyingDirection ?? 'neutral'}`
+                  : chartStatus === 'stale' ? 'STALE DATA' : 'DATA UNAVAILABLE'}
+                detail={strategy?.pendingDirection ? 'One more close confirms' : 'Consecutive completed sessions'}
+                colors={colors}
+              />
+              <MetricCard
+                label="LAST CONFIRMED SIGNAL"
+                value={signalHistory[0]
+                  ? `${signalHistory[0].type} · ${formatSessionDate(signalHistory[0].confirmationSession)}`
+                  : 'No saved signal'}
+                detail={signalHistory[0]
+                  ? `Next session ${formatSessionDate(signalHistory[0].executionSession)}`
+                  : 'No signal record is available'}
+                colors={colors}
+                accent={signalHistory[0]?.type === 'BUY' ? colors.buyColor : signalHistory[0] ? colors.sellColor : colors.mutedForeground}
+              />
+            </View>
+
+            <View style={[styles.panel, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={styles.panelHeading}>
+                <View>
+                  <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>VOO STRATEGY CHART</Text>
+                  <Text style={[styles.sectionCaption, { color: colors.mutedForeground }]}>Completed daily closes · rolling SMA100</Text>
+                </View>
+                <Text style={[styles.rangeTag, { color: colors.primary }]}>FULL HISTORY</Text>
+              </View>
+              {chartStatus === 'available' && chartPoints.length > 1 ? (
+                <AfterburnerStrategyChart
+                  width={contentWidth - 34}
+                  points={chartPoints}
+                  signals={signalHistory}
+                  colors={colors}
+                />
+              ) : (
+                <View testID="afterburner1-chart-unavailable" style={styles.emptyChart}>
+                  <Feather name={chartStatus === 'stale' ? 'alert-triangle' : 'activity'} size={20} color={colors.mutedForeground} />
+                  <Text style={[styles.body, { color: chartStatus === 'stale' ? colors.gradeCaution : colors.mutedForeground }]}>
+                    {chartStatus === 'stale' ? 'STALE DATA · chart is hidden until refreshed' : 'DATA UNAVAILABLE · no validated chart data'}
+                  </Text>
+                </View>
+              )}
+              <Text style={[styles.chartCaption, { color: colors.mutedForeground }]}>
+                BUY and SELL markers come from the saved signal ledger. Live quotes never enter the SMA calculation.
+              </Text>
+            </View>
+
+            <View testID="afterburner1-signal-history" style={[styles.panel, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={styles.panelHeading}>
+                <View>
+                  <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>AFTERBURNER 1 SIGNAL HISTORY</Text>
+                  <Text style={[styles.sectionCaption, { color: colors.mutedForeground }]}>{signalHistory.length} saved transitions · newest first</Text>
+                </View>
+                <Feather name="archive" size={17} color={colors.primary} />
+              </View>
+              {signalHistory.length === 0 ? (
+                <View style={styles.emptyHistory}>
+                  <Text style={[styles.body, { color: colors.mutedForeground }]}>No confirmed signal records are available.</Text>
+                </View>
+              ) : (
+                <>
+                  {visibleSignals.map((signal) => (
+                    <SignalHistoryCard key={signal.signalId} signal={signal} colors={colors} />
+                  ))}
+                  {signalHistory.length > 5 && (
+                    <Pressable
+                      testID="afterburner1-history-toggle"
+                      accessibilityRole="button"
+                      onPress={() => setHistoryExpanded((expanded) => !expanded)}
+                      style={[styles.historyToggle, { borderColor: colors.border }]}
+                    >
+                      <Text style={[styles.historyToggleText, { color: colors.primary, fontFamily: 'Inter_600SemiBold' }]}>
+                        {historyExpanded ? 'SHOW RECENT FIVE' : `SHOW ALL ${signalHistory.length} SIGNALS`}
+                      </Text>
+                      <Feather name={historyExpanded ? 'chevron-up' : 'chevron-down'} size={16} color={colors.primary} />
+                    </Pressable>
+                  )}
+                </>
+              )}
+              <Text style={[styles.chartCaption, { color: colors.mutedForeground }]}>
+                Reconstructed audit records are historical calculations, not live notifications or executed trades.
+              </Text>
+            </View>
+
+            <StrategyRules colors={colors} />
+
             <Pressable
               testID="operation-fast-and-furious-refresh"
               accessibilityRole="button"
+              accessibilityLabel="Refresh live prices and strategy data"
               accessibilityState={{ disabled: refreshing }}
               disabled={refreshing}
               onPress={() => { void refreshPrices(pin); }}
-              style={[styles.primaryButton, { backgroundColor: colors.primary, marginTop: 18 }]}
+              style={[styles.refreshButton, { backgroundColor: colors.primary, opacity: refreshing ? 0.65 : 1 }]}
             >
               {refreshing
                 ? <ActivityIndicator color={colors.background} />
-                : <><Feather name="refresh-cw" size={16} color={colors.background} /><Text style={[styles.primaryButtonText, { color: colors.background, fontFamily: 'Inter_700Bold' }]}>REFRESH PRICES</Text></>}
+                : <><Feather name="refresh-cw" size={16} color={colors.background} /><Text style={[styles.primaryButtonText, { color: colors.background, fontFamily: 'Inter_700Bold' }]}>REFRESH DASHBOARD</Text></>}
             </Pressable>
             <Text style={[styles.refreshNote, { color: colors.mutedForeground }]}>
-              Prices refresh every two minutes. V5 evaluates completed daily closes in the background.
+              Live quotes refresh every two minutes. V5 evaluates completed daily closes in the background.
             </Text>
-
             <View style={[styles.noticeCard, { borderColor: colors.border, backgroundColor: colors.card }]}>
               <Feather name="info" size={17} color={colors.primary} />
               <Text style={[styles.noticeText, { color: colors.mutedForeground }]}>
-                Strategy signals are recommendations only. This stage does not place trades, change account balances, or send notifications. Informational only, not financial advice.
+                Recommendations are not executed trades. This dashboard does not place orders or change user portfolios.
               </Text>
             </View>
           </>
@@ -429,50 +611,204 @@ export default function OperationFastAndFuriousScreen() {
   );
 }
 
+function MetricCard({
+  label,
+  value,
+  detail,
+  colors,
+  accent,
+}: {
+  label: string;
+  value: string;
+  detail: string;
+  colors: ReturnType<typeof useColors>;
+  accent?: string;
+}) {
+  return (
+    <View style={[styles.metricCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <Text style={[styles.metricLabel, { color: colors.mutedForeground }]}>{label}</Text>
+      <Text style={[styles.metricValue, { color: accent ?? colors.foreground, fontFamily: 'Inter_700Bold' }]} numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </Text>
+      <Text style={[styles.metricDetail, { color: colors.mutedForeground }]} numberOfLines={2}>{detail}</Text>
+    </View>
+  );
+}
+
+function SignalHistoryCard({
+  signal,
+  colors,
+}: {
+  signal: AfterburnerSignalHistoryEntry;
+  colors: ReturnType<typeof useColors>;
+}) {
+  const accent = signal.type === 'BUY' ? colors.buyColor : colors.sellColor;
+  return (
+    <View
+      testID={`afterburner1-signal-${signal.signalId}`}
+      style={[styles.historyCard, { borderColor: colors.border, backgroundColor: colors.background }]}
+    >
+      <View style={styles.historyCardHeader}>
+        <View style={[styles.signalPill, { backgroundColor: signal.type === 'BUY' ? colors.buyBg : colors.sellBg }]}>
+          <Text style={[styles.signalPillText, { color: accent, fontFamily: 'Inter_700Bold' }]}>{signal.type}</Text>
+        </View>
+        <Text style={[styles.historyPosition, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>
+          100% {signal.previousPosition} → 100% {signal.newPosition}
+        </Text>
+        <Text style={[styles.historySource, { color: colors.mutedForeground }]}>
+          {signal.source === 'reconstructed_audit' ? 'RECONSTRUCTED AUDIT' : 'LIVE WORKER'}
+        </Text>
+      </View>
+      <View style={styles.historyMetrics}>
+        <HistoryFact label="FIRST QUALIFYING" value={formatSessionDate(signal.firstQualifyingSession)} colors={colors} />
+        <HistoryFact label="CONFIRMED" value={formatSessionDate(signal.confirmationSession)} colors={colors} />
+        <HistoryFact label="VOO CLOSE / SMA100" value={`${formatPrice(signal.closePrice)} / ${formatPrice(signal.sma100)}`} colors={colors} />
+        <HistoryFact label="NEXT SESSION" value={formatSessionDate(signal.executionSession)} colors={colors} />
+      </View>
+    </View>
+  );
+}
+
+function HistoryFact({
+  label,
+  value,
+  colors,
+}: {
+  label: string;
+  value: string;
+  colors: ReturnType<typeof useColors>;
+}) {
+  return (
+    <View style={styles.historyFact}>
+      <Text style={[styles.historyFactLabel, { color: colors.mutedForeground }]}>{label}</Text>
+      <Text style={[styles.historyFactValue, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>{value}</Text>
+    </View>
+  );
+}
+
+function StrategyRules({ colors }: { colors: ReturnType<typeof useColors> }) {
+  const [expanded, setExpanded] = useState(false);
+  const rules = [
+    'VOO is the signal source.',
+    'SMA100 is calculated from the latest 100 completed daily VOO closes.',
+    'Two consecutive closes below SMA100 recommend 100% VOO.',
+    'Two consecutive closes above SMA100 recommend 100% SPXL.',
+    'A close equal to SMA100 resets the confirmation count.',
+    'Intraday prices never trigger V5 signals.',
+  ];
+  return (
+    <View style={[styles.rulesPanel, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <Pressable
+        testID="afterburner1-rules-toggle"
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded((value) => !value)}
+        style={styles.rulesToggle}
+      >
+        <View style={styles.rulesTitleGroup}>
+          <Feather name="book-open" size={18} color={colors.primary} />
+          <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>V5 STRATEGY RULES</Text>
+        </View>
+        <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.mutedForeground} />
+      </Pressable>
+      {expanded && (
+        <View testID="afterburner1-rules-content" style={styles.rulesContent}>
+          {rules.map((rule, index) => (
+            <View key={rule} style={styles.ruleRow}>
+              <Text style={[styles.ruleIndex, { color: colors.primary, fontFamily: 'Inter_700Bold' }]}>{String(index + 1).padStart(2, '0')}</Text>
+              <Text style={[styles.ruleText, { color: colors.mutedForeground }]}>{rule}</Text>
+            </View>
+          ))}
+          <Text style={[
+            styles.ruleDisclaimer,
+            { color: colors.foreground, borderTopColor: colors.border, fontFamily: 'Inter_600SemiBold' },
+          ]}>
+            Recommendations are not executed trades.
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
-  content: { flexGrow: 1, paddingHorizontal: 18, gap: 16 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 13, marginBottom: 10 },
+  content: { flexGrow: 1, paddingHorizontal: 18, gap: 15, alignItems: 'center' },
+  header: { width: '100%', maxWidth: 720, flexDirection: 'row', alignItems: 'center', gap: 13, marginBottom: 5 },
   backButton: { width: 42, height: 42, borderRadius: 21, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   headerCopy: { flex: 1, gap: 3 },
   kicker: { fontSize: 10, letterSpacing: 1.4, fontFamily: 'Inter_700Bold' },
-  title: { fontSize: 22, lineHeight: 28 },
-  accessCard: { borderRadius: 18, borderWidth: 1, alignItems: 'center', padding: 22, gap: 12, marginTop: 22 },
+  title: { fontSize: 21, lineHeight: 27 },
+  accessCard: { width: '100%', maxWidth: 520, borderRadius: 18, borderWidth: 1, alignItems: 'center', padding: 22, gap: 12, marginTop: 22 },
   accessIcon: { width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
   cardTitle: { fontSize: 20 },
   body: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
   pinInput: { width: '100%', minHeight: 56, borderRadius: 12, borderWidth: 1, textAlign: 'center', fontSize: 26, letterSpacing: 14, fontFamily: 'Inter_700Bold', marginTop: 4 },
-  primaryButton: { minHeight: 52, borderRadius: 12, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
+  primaryButton: { width: '100%', minHeight: 52, borderRadius: 12, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
   primaryButtonText: { fontSize: 13, letterSpacing: 0.7 },
-  error: { color: '#ff717a', fontSize: 13, textAlign: 'center', lineHeight: 18 },
-  statusCard: { borderWidth: 1, borderRadius: 14, padding: 15, gap: 6 },
-  statusHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  statusDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#45D6A0' },
-  statusLabel: { fontSize: 11, letterSpacing: 0.8 },
-  updatedAt: { fontSize: 12, marginLeft: 16 },
-  quoteRow: { flexDirection: 'row', gap: 12 },
-  quoteCard: { flex: 1, minWidth: 0, minHeight: 158, borderWidth: 1, borderRadius: 16, paddingHorizontal: 15, paddingVertical: 17, justifyContent: 'center', gap: 11 },
-  symbol: { fontSize: 22, letterSpacing: 1 },
-  price: { fontSize: 27, lineHeight: 34 },
-  quoteCaption: { fontSize: 12 },
-  preparingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  strategyCard: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 14 },
-  strategyHeader: { flexDirection: 'row', alignItems: 'center', gap: 11 },
-  strategyIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  strategyHeading: { flex: 1, gap: 3 },
-  strategyName: { fontSize: 15, letterSpacing: 0.4 },
-  strategyMeta: { fontSize: 12, lineHeight: 17 },
-  strategyUnavailable: { gap: 6, paddingTop: 2 },
-  unavailableTitle: { fontSize: 13, letterSpacing: 0.8 },
+  error: { fontSize: 13, textAlign: 'center', lineHeight: 18, paddingHorizontal: 8 },
+  positionHero: { width: '100%', maxWidth: 720, borderRadius: 20, borderWidth: 1.5, paddingHorizontal: 18, paddingVertical: 19, gap: 11 },
+  heroTopline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  heroHeading: { flex: 1, gap: 4 },
+  freshnessBadge: { minHeight: 28, borderRadius: 14, paddingHorizontal: 9, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  freshnessDot: { width: 7, height: 7, borderRadius: 4 },
+  freshnessLabel: { fontSize: 9, letterSpacing: 0.5, fontFamily: 'Inter_700Bold' },
+  positionEyebrow: { fontSize: 10, letterSpacing: 1.1, fontFamily: 'Inter_600SemiBold', marginTop: 8 },
+  positionValue: { fontSize: 38, lineHeight: 46, letterSpacing: -0.7 },
+  heroFootnote: { fontSize: 11, lineHeight: 16 },
+  pendingNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, borderTopWidth: 1, paddingTop: 12, marginTop: 3 },
+  pendingCopy: { flex: 1, gap: 3 },
+  pendingTitle: { fontSize: 12 },
+  unavailableBlock: { gap: 8, paddingTop: 7 },
+  unavailableTitle: { fontSize: 12, letterSpacing: 0.8 },
   manualPositionRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
   manualPositionButton: { flex: 1, minHeight: 46, borderWidth: 1, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  positionSummary: { gap: 5, paddingTop: 2 },
-  positionValue: { fontSize: 25, lineHeight: 32 },
-  pendingNotice: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, borderTopWidth: 1, paddingTop: 12 },
-  pendingText: { flex: 1, fontSize: 12, lineHeight: 18 },
-  signalCard: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 6 },
-  signalTitle: { fontSize: 13, lineHeight: 19 },
-  refreshNote: { textAlign: 'center', fontSize: 12, lineHeight: 18 },
-  noticeCard: { flexDirection: 'row', gap: 11, borderWidth: 1, borderRadius: 14, padding: 14, marginTop: 8 },
+  sectionHeading: { width: '100%', maxWidth: 720, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 1 },
+  sectionTitle: { fontSize: 12, letterSpacing: 0.7 },
+  sectionCaption: { fontSize: 11, lineHeight: 16, marginTop: 3 },
+  updatedAt: { fontSize: 10, textAlign: 'right' },
+  quoteRow: { width: '100%', maxWidth: 720, flexDirection: 'row', gap: 10 },
+  quoteCard: { flex: 1, minWidth: 0, minHeight: 114, borderWidth: 1, borderRadius: 15, paddingHorizontal: 13, paddingVertical: 13, justifyContent: 'center', gap: 8 },
+  quoteTopline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  liveDot: { width: 7, height: 7, borderRadius: 4 },
+  symbol: { fontSize: 17, letterSpacing: 0.9 },
+  price: { fontSize: 23, lineHeight: 29 },
+  quoteCaption: { fontSize: 12 },
+  preparingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  metricsGrid: { width: '100%', maxWidth: 720, flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  metricCard: { flexBasis: '48%', flexGrow: 1, minWidth: 130, minHeight: 96, borderWidth: 1, borderRadius: 14, padding: 12, justifyContent: 'space-between', gap: 7 },
+  metricLabel: { fontSize: 9, letterSpacing: 0.65, fontFamily: 'Inter_600SemiBold' },
+  metricValue: { fontSize: 18, lineHeight: 23 },
+  metricDetail: { fontSize: 10, lineHeight: 14 },
+  panel: { width: '100%', maxWidth: 720, borderWidth: 1, borderRadius: 17, padding: 15, gap: 14 },
+  panelHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 9 },
+  rangeTag: { fontSize: 9, letterSpacing: 0.9, fontFamily: 'Inter_700Bold' },
+  chartCaption: { fontSize: 10, lineHeight: 15 },
+  emptyChart: { minHeight: 130, alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 15 },
+  emptyHistory: { minHeight: 68, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
+  historyCard: { borderWidth: 1, borderRadius: 13, padding: 12, gap: 11 },
+  historyCardHeader: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  signalPill: { minWidth: 46, minHeight: 25, borderRadius: 13, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  signalPillText: { fontSize: 10, letterSpacing: 0.4 },
+  historyPosition: { flexShrink: 1, fontSize: 11 },
+  historySource: { width: '100%', fontSize: 8, letterSpacing: 0.7 },
+  historyMetrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  historyFact: { flexBasis: '47%', flexGrow: 1, gap: 4, minWidth: 120 },
+  historyFactLabel: { fontSize: 8, letterSpacing: 0.6 },
+  historyFactValue: { fontSize: 11, lineHeight: 16 },
+  historyToggle: { minHeight: 40, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingTop: 8 },
+  historyToggleText: { fontSize: 10, letterSpacing: 0.5 },
+  rulesPanel: { width: '100%', maxWidth: 720, borderWidth: 1, borderRadius: 16, paddingHorizontal: 15, paddingVertical: 14 },
+  rulesToggle: { minHeight: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  rulesTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  rulesContent: { gap: 12, paddingTop: 15 },
+  ruleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  ruleIndex: { width: 22, fontSize: 10, paddingTop: 2 },
+  ruleText: { flex: 1, fontSize: 12, lineHeight: 18 },
+  ruleDisclaimer: { fontSize: 12, lineHeight: 18, borderTopWidth: 1, paddingTop: 11, marginTop: 2 },
+  refreshButton: { width: '100%', maxWidth: 720, minHeight: 49, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
+  refreshNote: { width: '100%', maxWidth: 720, textAlign: 'center', fontSize: 11, lineHeight: 17 },
+  noticeCard: { width: '100%', maxWidth: 720, flexDirection: 'row', gap: 11, borderWidth: 1, borderRadius: 14, padding: 14, marginTop: 1 },
   noticeText: { flex: 1, fontSize: 12, lineHeight: 18 },
+  strategyMeta: { fontSize: 11, lineHeight: 16 },
 });

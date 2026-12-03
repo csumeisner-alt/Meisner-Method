@@ -6,9 +6,15 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './afterburnerDailyChartPoint';
 export * from './afterburnerManualInitializationRequest';
 export * from './afterburnerManualInitializationRequestInitialPosition';
 export * from './afterburnerManualInitializationResponse';
+export * from './afterburnerSignalHistoryEntry';
+export * from './afterburnerSignalHistoryEntryNewPosition';
+export * from './afterburnerSignalHistoryEntryPreviousPosition';
+export * from './afterburnerSignalHistoryEntrySource';
+export * from './afterburnerSignalHistoryEntryType';
 export * from './afterburnerStrategySignal';
 export * from './afterburnerStrategySignalBuyAsset';
 export * from './afterburnerStrategySignalSellAsset';
@@ -16,8 +22,10 @@ export * from './afterburnerStrategySignalTargetPosition';
 export * from './afterburnerStrategySignalType';
 export * from './afterburnerStrategyStatus';
 export * from './afterburnerStrategyStatusCurrentPosition';
+export * from './afterburnerStrategyStatusFreshnessStatus';
 export * from './afterburnerStrategyStatusInitializationStatus';
 export * from './afterburnerStrategyStatusPendingDirection';
+export * from './afterburnerStrategyStatusQualifyingDirection';
 export * from './afterburnerStrategyStatusStatus';
 export * from './analysisError';
 export * from './analysisResult';
@@ -221,6 +229,7 @@ export * from './marketPulseResponse';
 export * from './markEventArenaTransfersRead200';
 export * from './markEventArenaTransfersReadBody';
 export * from './operationFastAndFuriousDashboard';
+export * from './operationFastAndFuriousDashboardChartStatus';
 export * from './operationFastAndFuriousDashboardRequest';
 export * from './operationFastAndFuriousPrice';
 export * from './operationFastAndFuriousPriceSymbol';

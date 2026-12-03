@@ -3,7 +3,12 @@ import test from "node:test";
 import { once } from "node:events";
 import express from "express";
 import { createOperationFastAndFuriousRouter } from "./operationFastAndFuriousRoutes.ts";
-import type { AfterburnerStrategyState } from "../lib/afterburnerV5.ts";
+import {
+  InvalidAfterburnerHistoryError,
+  type AfterburnerStrategyState,
+  type ValidatedAfterburnerHistory,
+} from "../lib/afterburnerV5.ts";
+import type { AfterburnerSignalHistoryEntry } from "../lib/afterburnerSignalLedger.ts";
 
 const CLIENT_ID = "test-installation-12345";
 const DEFAULT_NOW = () => Date.parse("2026-12-03T16:00:00.000Z");
@@ -23,6 +28,67 @@ function unavailableState(): AfterburnerStrategyState {
   };
 }
 
+function dashboardHistory(closes?: number[]): ValidatedAfterburnerHistory {
+  const actualCloses = closes ?? Array.from({ length: 120 }, (_, index) => 600 + index * 0.2);
+  const dates: string[] = [];
+  for (
+    let day = Date.parse("2026-12-02T00:00:00.000Z");
+    dates.length < actualCloses.length;
+    day -= 86_400_000
+  ) {
+    const weekday = new Date(day).getUTCDay();
+    if (weekday !== 0 && weekday !== 6) dates.push(new Date(day).toISOString().slice(0, 10));
+  }
+  dates.reverse();
+  const candles = actualCloses.map((close, index) => {
+    const sessionDate = dates[index]!;
+    const nextDate = new Date(Date.parse(`${sessionDate}T00:00:00.000Z`) + 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    return {
+      sessionDate,
+      timestamp: Date.parse(`${sessionDate}T00:00:00.000Z`) / 1000,
+      close,
+      nextSessionOpenAt: `${nextDate}T14:30:00.000Z`,
+    };
+  });
+  return {
+    symbol: "VOO",
+    source: "Yahoo Finance",
+    timezone: "America/New_York",
+    interval: "1d",
+    fetchedAt: new Date(DEFAULT_NOW()).toISOString(),
+    sourceResponseAt: new Date(DEFAULT_NOW()).toISOString(),
+    sourceCacheAgeSeconds: 0,
+    sourceMaxAgeSeconds: 10,
+    sourceStaleWhileRevalidateSeconds: 20,
+    crossCheckSession: candles.at(-1)!.sessionDate,
+    crossCheckClose: candles.at(-1)!.close,
+    latestCompletedSession: candles.at(-1)!.sessionDate,
+    expectedSessions: dates,
+    candles,
+  };
+}
+
+function signalHistoryFixture(): AfterburnerSignalHistoryEntry[] {
+  return [{
+    signalId: 1,
+    type: "SELL",
+    previousPosition: "SPXL",
+    newPosition: "VOO",
+    firstQualifyingSession: "2026-11-30",
+    firstQualifyingClose: 592,
+    firstQualifyingSma100: 593,
+    confirmationSession: "2026-12-01",
+    closePrice: 590,
+    sma100: 591,
+    executionSession: "2026-12-02",
+    executionAt: "2026-12-02T14:30:00.000Z",
+    source: "reconstructed_audit",
+    createdAt: "2026-12-03T16:00:00.000Z",
+  }];
+}
+
 async function withApi(
   fetchPrice: (symbol: string) => Promise<number | null>,
   getExpectedPin: () => string | undefined,
@@ -30,6 +96,8 @@ async function withApi(
   now: () => number = DEFAULT_NOW,
   getStrategyState: () => Promise<AfterburnerStrategyState> = async () => unavailableState(),
   initializeStrategy?: (position: "SPXL" | "VOO") => Promise<AfterburnerStrategyState>,
+  getValidatedHistory: () => Promise<ValidatedAfterburnerHistory> = async () => dashboardHistory(),
+  getSignalHistory: () => Promise<AfterburnerSignalHistoryEntry[]> = async () => [],
 ) {
   const app = express();
   app.use(express.json());
@@ -39,6 +107,8 @@ async function withApi(
     now,
     getStrategyState,
     initializeStrategy,
+    getValidatedHistory,
+    getSignalHistory,
   ));
   const server = app.listen(0);
   await once(server, "listening");
@@ -96,22 +166,22 @@ test("valid PIN returns only the current VOO and SPXL quotes without login", asy
     });
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control"), "no-store");
-    assert.deepEqual(await response.json(), {
-      quotes: [
-        { symbol: "VOO", currentPrice: 601.23, observedAt: "2026-12-03T16:00:00.000Z" },
-        { symbol: "SPXL", currentPrice: 172.45, observedAt: "2026-12-03T16:00:00.000Z" },
-      ],
-      strategy: {
-        status: "data_unavailable",
-        initializationStatus: "uninitialized",
-        currentPosition: null,
-        pendingDirection: null,
-        pendingSession: null,
-        latestCompletedSession: null,
-        lastSignal: null,
-        updatedAt: "2026-12-03T16:00:00.000Z",
-      },
-    });
+    const body = await response.json() as any;
+    assert.deepEqual(body.quotes, [
+      { symbol: "VOO", currentPrice: 601.23, observedAt: "2026-12-03T16:00:00.000Z" },
+      { symbol: "SPXL", currentPrice: 172.45, observedAt: "2026-12-03T16:00:00.000Z" },
+    ]);
+    assert.equal(body.strategy.status, "data_unavailable");
+    assert.equal(body.strategy.freshnessStatus, "fresh");
+    assert.equal(body.strategy.initializationStatus, "uninitialized");
+    assert.equal(body.strategy.currentPosition, null);
+    assert.equal(body.strategy.latestClosePrice, 623.8);
+    assert.equal(body.strategy.latestSma100, 613.9);
+    assert.equal(body.strategy.qualifyingDirection, "above");
+    assert.ok(body.strategy.qualifyingCloseCount > 0);
+    assert.equal(body.chartStatus, "available");
+    assert.equal(body.chartPoints.length, 21);
+    assert.deepEqual(body.signalHistory, []);
     assert.deepEqual(fetched.sort(), ["SPXL", "VOO"]);
   });
 });
@@ -144,10 +214,166 @@ test("authorized dashboard exposes saved AFTERBURNER state without placing trade
       assert.equal(body.strategy.initializationStatus, "initialized");
       assert.equal(body.strategy.currentPosition, "SPXL");
       assert.equal(body.strategy.pendingDirection, "below");
+      assert.equal(body.strategy.freshnessStatus, "fresh");
+      assert.equal(body.strategy.qualifyingDirection, "above");
       assert.equal(body.quotes.every((quote: any) => quote.currentPrice === null), true);
     },
     DEFAULT_NOW,
     async () => state,
+  );
+});
+
+test("dashboard returns newest-first ledger records and separates validated daily chart data from quotes", async () => {
+  const signals = signalHistoryFixture();
+  const history = dashboardHistory();
+  const state: AfterburnerStrategyState = {
+    ...unavailableState(),
+    initializationStatus: "initialized",
+    dataStatus: "available",
+    currentPosition: "VOO",
+    lastProcessedSession: history.latestCompletedSession,
+    latestCompletedSession: history.latestCompletedSession,
+  };
+  await withApi(
+    async (symbol) => symbol === "VOO" ? 700 : 180,
+    () => "7373",
+    async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/operation-fast-and-furious/dashboard`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-operation-client-id": CLIENT_ID },
+        body: JSON.stringify({ pin: "7373" }),
+      });
+      const body = await response.json() as any;
+      assert.equal(body.chartStatus, "available");
+      assert.equal(body.strategy.status, "ready");
+      assert.equal(body.strategy.currentPosition, "VOO");
+      assert.equal(body.chartPoints.at(-1).sessionDate, history.latestCompletedSession);
+      assert.equal(body.chartPoints.at(-1).closePrice, history.candles.at(-1)?.close);
+      assert.equal(body.signalHistory[0].source, "reconstructed_audit");
+      assert.equal(body.signalHistory[0].type, "SELL");
+      assert.equal(body.signalHistory[0].firstQualifyingSession, "2026-11-30");
+      assert.equal(body.signalHistory[0].confirmationSession, "2026-12-01");
+      assert.equal(body.signalHistory[0].executionSession, "2026-12-02");
+      assert.equal(body.quotes[0].currentPrice, 700);
+      assert.equal(body.quotes[0].currentPrice === body.chartPoints.at(-1).closePrice, false);
+    },
+    DEFAULT_NOW,
+    async () => state,
+    undefined,
+    async () => history,
+    async () => signals,
+  );
+});
+
+test("dashboard exposes one pending qualifying close and next session without predicting a transition", async () => {
+  const history = dashboardHistory([...Array(100).fill(100), 101]);
+  const pendingSession = history.candles.at(-1)!.sessionDate;
+  const state: AfterburnerStrategyState = {
+    ...unavailableState(),
+    initializationStatus: "initialized",
+    dataStatus: "available",
+    currentPosition: "VOO",
+    pendingDirection: "above",
+    pendingSession,
+    lastProcessedSession: pendingSession,
+    latestCompletedSession: pendingSession,
+  };
+  await withApi(
+    async () => null,
+    () => "7373",
+    async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/operation-fast-and-furious/dashboard`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-operation-client-id": CLIENT_ID },
+        body: JSON.stringify({ pin: "7373" }),
+      });
+      const body = await response.json() as any;
+      assert.equal(body.strategy.currentPosition, "VOO");
+      assert.equal(body.strategy.qualifyingDirection, "above");
+      assert.equal(body.strategy.qualifyingCloseCount, 1);
+      assert.equal(body.strategy.nextSessionOpenAt, history.candles.at(-1)?.nextSessionOpenAt);
+      assert.equal(body.strategy.pendingDirection, "above");
+    },
+    DEFAULT_NOW,
+    async () => state,
+    undefined,
+    async () => history,
+  );
+});
+
+test("stale and missing history never exposes an old position as current", async () => {
+  const history = dashboardHistory();
+  const staleState: AfterburnerStrategyState = {
+    ...unavailableState(),
+    initializationStatus: "initialized",
+    dataStatus: "available",
+    currentPosition: "SPXL",
+    lastProcessedSession: history.latestCompletedSession,
+    latestCompletedSession: history.latestCompletedSession,
+  };
+  await withApi(
+    async () => null,
+    () => "7373",
+    async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/operation-fast-and-furious/dashboard`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-operation-client-id": CLIENT_ID },
+        body: JSON.stringify({ pin: "7373" }),
+      });
+      const body = await response.json() as any;
+      assert.equal(body.chartStatus, "stale");
+      assert.equal(body.strategy.freshnessStatus, "stale");
+      assert.equal(body.strategy.currentPosition, null);
+      assert.deepEqual(body.chartPoints, []);
+      assert.equal(body.signalHistory[0].type, "SELL");
+    },
+    DEFAULT_NOW,
+    async () => staleState,
+    undefined,
+    async () => { throw new InvalidAfterburnerHistoryError("The VOO history response is invalid or stale."); },
+    async () => signalHistoryFixture(),
+  );
+
+  await withApi(
+    async () => null,
+    () => "7373",
+    async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/operation-fast-and-furious/dashboard`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-operation-client-id": CLIENT_ID },
+        body: JSON.stringify({ pin: "7373" }),
+      });
+      const body = await response.json() as any;
+      assert.equal(body.chartStatus, "unavailable");
+      assert.equal(body.strategy.freshnessStatus, "unavailable");
+      assert.equal(body.strategy.currentPosition, null);
+      assert.deepEqual(body.chartPoints, []);
+    },
+    DEFAULT_NOW,
+    async () => staleState,
+    undefined,
+    async () => { throw new Error("provider offline"); },
+  );
+});
+
+test("dashboard reports signal-history API failure rather than returning a false empty history", async () => {
+  await withApi(
+    async () => null,
+    () => "7373",
+    async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/operation-fast-and-furious/dashboard`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-operation-client-id": CLIENT_ID },
+        body: JSON.stringify({ pin: "7373" }),
+      });
+      assert.equal(response.status, 503);
+      assert.equal((await response.json() as any).error, "SIGNAL_HISTORY_UNAVAILABLE");
+    },
+    DEFAULT_NOW,
+    async () => unavailableState(),
+    undefined,
+    async () => dashboardHistory(),
+    async () => { throw new Error("ledger unavailable"); },
   );
 });
 

@@ -72,6 +72,7 @@ function history(closes: number[]) {
 class FakeStrategyPool {
   state: Record<string, unknown> | null = null;
   statements: string[] = [];
+  ledgerRows = new Map<string, unknown[]>();
 
   async connect() {
     return {
@@ -86,6 +87,11 @@ class FakeStrategyPool {
 
   private async execute(text: string, values: any[] = []) {
     this.statements.push(text);
+    if (text.startsWith("INSERT INTO afterburner_signal_history")) {
+      const key = `${values[0]}:${values[7]}`;
+      if (!this.ledgerRows.has(key)) this.ledgerRows.set(key, [...values]);
+      return { rows: [] };
+    }
     if (text.startsWith("INSERT INTO afterburner_strategy_state")) {
       if (!this.state) {
         this.state = {
@@ -146,11 +152,12 @@ test("bootstrap is stored under a row lock without emitting a trade signal", asy
   assert.equal(result.state.currentPosition, "SPXL");
   assert.equal(result.signals.length, 0);
   assert.equal(result.state.lastSignal, null);
+  assert.equal([...pool.ledgerRows.values()].filter((row) => row[12] === "live_worker").length, 0);
   assert.equal(pool.state?.["initialization_status"], "initialized");
   assert.equal(pool.state?.["current_position"], "SPXL");
   assert.ok(pool.statements.some((sql) => sql.includes("FOR UPDATE")));
   assert.ok(pool.statements.includes("COMMIT"));
-  assert.equal(pool.statements.some((sql) => /paper_|brokerage|order/i.test(sql)), false);
+  assert.equal(pool.statements.some((sql) => /\bpaper_|brokerage|(?:FROM|INTO)\s+orders\b/i.test(sql)), false);
 });
 
 test("stale freshness metadata is rejected before the state row can emit or store signals", async () => {
@@ -189,6 +196,27 @@ test("a later two-close transition persists one SELL signal and the VOO target",
   const savedSignal = JSON.parse(String(pool.state?.["last_signal"]));
   assert.equal(savedSignal["type"], "SELL");
   assert.equal(savedSignal["targetPosition"], "VOO");
+  const liveRows = [...pool.ledgerRows.values()].filter((row) => row[12] === "live_worker");
+  assert.equal(liveRows.length, 1);
+  assert.equal(liveRows[0]?.[1], "SELL");
+  assert.equal(liveRows[0]?.[2], "SPXL");
+  assert.equal(liveRows[0]?.[3], "VOO");
+  assert.equal(liveRows[0]?.[4], result.signals[0]?.confirmationSession
+    ? history([...Array(99).fill(100), 101, 101, 90, 90]).candles.at(-2)?.sessionDate
+    : null);
+  assert.equal(liveRows[0]?.[5], 90);
+  assert.equal(liveRows[0]?.[6], 99.92);
+  assert.equal(liveRows[0]?.[7], result.signals[0]?.confirmationSession);
+  assert.equal(liveRows[0]?.[8], 90);
+  assert.equal(liveRows[0]?.[9], 99.82);
+  assert.equal(liveRows[0]?.[12], "live_worker");
+  assert.equal(liveRows[0]?.[14], new Date(FIXED_NOW).toISOString());
+  await runAfterburnerV5Cycle(
+    pool,
+    history([...Array(99).fill(100), 101, 101, 90, 90]),
+    () => new Date(FIXED_NOW),
+  );
+  assert.equal([...pool.ledgerRows.values()].filter((row) => row[12] === "live_worker").length, 1);
 });
 
 test("PostgreSQL DATE values are restored as calendar days", async () => {

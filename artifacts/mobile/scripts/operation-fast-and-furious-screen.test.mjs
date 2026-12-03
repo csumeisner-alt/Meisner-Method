@@ -37,15 +37,51 @@ test("dashboard checks the PIN through the API and never stores or ships it in t
   assert.doesNotMatch(screen, /7373|OPERATION_FAST_AND_FURIOUS_PIN|AsyncStorage/);
 });
 
-test("dashboard displays both prices and V5 status without enabling account actions", () => {
+test("dashboard prioritizes the verified shared position and separates live quotes from daily V5 data", () => {
   assert.match(screen, /REFRESH_INTERVAL_MS = 2 \* 60_000/);
   assert.match(screen, /AppState\.addEventListener/);
-  assert.match(screen, /testID=\{`operation-fast-and-furious-\$\{quote\.symbol\.toLowerCase\(\)\}-quote`\}/);
-  assert.match(screen, /quote\.symbol/);
+  assert.match(screen, /testID=\{`operation-fast-and-furious-\$\{symbol\.toLowerCase\(\)\}-quote`\}/);
+  assert.match(screen, /LIVE MARKET/);
+  assert.match(screen, /Live quotes are separate from completed daily signals/);
   assert.match(screen, /afterburner1-strategy-status/);
+  assert.match(screen, /CURRENT RECOMMENDED POSITION/);
+  assert.match(screen, /strategy\.freshnessStatus === 'fresh'/);
+  assert.match(screen, /STALE DATA/);
   assert.match(screen, /DATA UNAVAILABLE/);
-  assert.match(screen, /Official V5 strategy · VOO SMA100/);
+  assert.match(screen, /latestClosePrice/);
+  assert.match(screen, /latestSma100/);
+  assert.match(screen, /qualifyingCloseCount/);
   assert.match(screen, /afterburner1-manual-initialize-\$\{position\.toLowerCase\(\)\}/);
-  assert.match(screen, /Choose the shared strategy baseline manually/);
-  assert.match(screen, /does not place trades, change account balances, or send notifications/);
+  assert.match(screen, /Choose the shared baseline manually/);
+  assert.match(screen, /Recommendations are not executed trades/);
+  assert.match(screen, /setQuotes\(\[\]\);[\s\S]*?setStrategy\(null\);[\s\S]*?setChartPoints\(\[\]\)/);
+});
+
+test("chart and signal history use saved daily signals and clearly label reconstructed records", () => {
+  assert.match(screen, /AfterburnerStrategyChart/);
+  assert.match(screen, /chartStatus === 'available'/);
+  assert.match(screen, /AFTERBURNER 1 SIGNAL HISTORY/);
+  assert.match(screen, /firstQualifyingSession/);
+  assert.match(screen, /confirmationSession/);
+  assert.match(screen, /executionSession/);
+  assert.match(screen, /RECONSTRUCTED AUDIT/);
+  assert.match(screen, /LIVE WORKER/);
+  assert.match(screen, /not live notifications or executed trades/);
+});
+
+test("V5 explanation is collapsible and lists strict completed-close rules", () => {
+  assert.match(screen, /afterburner1-rules-toggle/);
+  assert.match(screen, /VOO is the signal source/);
+  assert.match(screen, /Two consecutive closes below SMA100 recommend 100% VOO/);
+  assert.match(screen, /Two consecutive closes above SMA100 recommend 100% SPXL/);
+  assert.match(screen, /A close equal to SMA100 resets the confirmation count/);
+  assert.match(screen, /Intraday prices never trigger V5 signals/);
+  assert.match(screen, /Recommendations are not executed trades/);
+});
+
+test("dashboard and chart adapt to compact mobile widths", () => {
+  assert.match(screen, /useWindowDimensions/);
+  assert.match(screen, /Math\.min\(window\.width - 36, 720\)/);
+  assert.match(screen, /flexWrap: 'wrap'/);
+  assert.match(screen, /maxWidth: 720/);
 });

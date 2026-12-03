@@ -2337,6 +2337,25 @@ export const getOperationFastAndFuriousDashboardResponseStrategyLastSignalOneClo
 
 export const getOperationFastAndFuriousDashboardResponseStrategyLastSignalOneSma100ExclusiveMin = 0;
 
+export const getOperationFastAndFuriousDashboardResponseStrategyLatestClosePriceExclusiveMin = 0;
+
+export const getOperationFastAndFuriousDashboardResponseStrategyLatestSma100ExclusiveMin = 0;
+
+export const getOperationFastAndFuriousDashboardResponseStrategyQualifyingCloseCountMin = 0;
+
+export const getOperationFastAndFuriousDashboardResponseChartPointsItemClosePriceExclusiveMin = 0;
+
+export const getOperationFastAndFuriousDashboardResponseChartPointsItemSma100ExclusiveMin = 0;
+
+
+export const getOperationFastAndFuriousDashboardResponseSignalHistoryItemFirstQualifyingCloseExclusiveMin = 0;
+
+export const getOperationFastAndFuriousDashboardResponseSignalHistoryItemFirstQualifyingSma100ExclusiveMin = 0;
+
+export const getOperationFastAndFuriousDashboardResponseSignalHistoryItemClosePriceExclusiveMin = 0;
+
+export const getOperationFastAndFuriousDashboardResponseSignalHistoryItemSma100ExclusiveMin = 0;
+
 
 
 export const GetOperationFastAndFuriousDashboardResponse = zod.object({
@@ -2362,8 +2381,36 @@ export const GetOperationFastAndFuriousDashboardResponse = zod.object({
   "targetPosition": zod.enum(['SPXL', 'VOO']),
   "executionAt": zod.coerce.date()
 }).nullable(),
-  "updatedAt": zod.coerce.date().nullable()
-})
+  "updatedAt": zod.coerce.date().nullable(),
+  "freshnessStatus": zod.enum(['fresh', 'stale', 'unavailable']),
+  "latestClosePrice": zod.number().gt(getOperationFastAndFuriousDashboardResponseStrategyLatestClosePriceExclusiveMin).nullable(),
+  "latestSma100": zod.number().gt(getOperationFastAndFuriousDashboardResponseStrategyLatestSma100ExclusiveMin).nullable(),
+  "qualifyingCloseCount": zod.number().min(getOperationFastAndFuriousDashboardResponseStrategyQualifyingCloseCountMin).nullable(),
+  "qualifyingDirection": zod.enum(['above', 'below']).nullable(),
+  "nextSessionOpenAt": zod.coerce.date().nullable()
+}),
+  "chartStatus": zod.enum(['available', 'stale', 'unavailable']),
+  "chartPoints": zod.array(zod.object({
+  "sessionDate": zod.coerce.date(),
+  "closePrice": zod.number().gt(getOperationFastAndFuriousDashboardResponseChartPointsItemClosePriceExclusiveMin),
+  "sma100": zod.number().gt(getOperationFastAndFuriousDashboardResponseChartPointsItemSma100ExclusiveMin)
+})),
+  "signalHistory": zod.array(zod.object({
+  "signalId": zod.number().min(1),
+  "type": zod.enum(['BUY', 'SELL']),
+  "previousPosition": zod.enum(['SPXL', 'VOO']),
+  "newPosition": zod.enum(['SPXL', 'VOO']),
+  "firstQualifyingSession": zod.coerce.date(),
+  "firstQualifyingClose": zod.number().gt(getOperationFastAndFuriousDashboardResponseSignalHistoryItemFirstQualifyingCloseExclusiveMin),
+  "firstQualifyingSma100": zod.number().gt(getOperationFastAndFuriousDashboardResponseSignalHistoryItemFirstQualifyingSma100ExclusiveMin),
+  "confirmationSession": zod.coerce.date(),
+  "closePrice": zod.number().gt(getOperationFastAndFuriousDashboardResponseSignalHistoryItemClosePriceExclusiveMin),
+  "sma100": zod.number().gt(getOperationFastAndFuriousDashboardResponseSignalHistoryItemSma100ExclusiveMin),
+  "executionSession": zod.coerce.date(),
+  "executionAt": zod.coerce.date(),
+  "source": zod.enum(['reconstructed_audit', 'live_worker']),
+  "createdAt": zod.coerce.date()
+}))
 })
 
 
@@ -2394,6 +2441,12 @@ export const initializeAfterburnerV5ManualPositionResponseStrategyLastSignalOneC
 
 export const initializeAfterburnerV5ManualPositionResponseStrategyLastSignalOneSma100ExclusiveMin = 0;
 
+export const initializeAfterburnerV5ManualPositionResponseStrategyLatestClosePriceExclusiveMin = 0;
+
+export const initializeAfterburnerV5ManualPositionResponseStrategyLatestSma100ExclusiveMin = 0;
+
+export const initializeAfterburnerV5ManualPositionResponseStrategyQualifyingCloseCountMin = 0;
+
 
 
 export const InitializeAfterburnerV5ManualPositionResponse = zod.object({
@@ -2414,7 +2467,13 @@ export const InitializeAfterburnerV5ManualPositionResponse = zod.object({
   "targetPosition": zod.enum(['SPXL', 'VOO']),
   "executionAt": zod.coerce.date()
 }).nullable(),
-  "updatedAt": zod.coerce.date().nullable()
+  "updatedAt": zod.coerce.date().nullable(),
+  "freshnessStatus": zod.enum(['fresh', 'stale', 'unavailable']),
+  "latestClosePrice": zod.number().gt(initializeAfterburnerV5ManualPositionResponseStrategyLatestClosePriceExclusiveMin).nullable(),
+  "latestSma100": zod.number().gt(initializeAfterburnerV5ManualPositionResponseStrategyLatestSma100ExclusiveMin).nullable(),
+  "qualifyingCloseCount": zod.number().min(initializeAfterburnerV5ManualPositionResponseStrategyQualifyingCloseCountMin).nullable(),
+  "qualifyingDirection": zod.enum(['above', 'below']).nullable(),
+  "nextSessionOpenAt": zod.coerce.date().nullable()
 })
 })
 

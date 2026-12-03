@@ -7,8 +7,10 @@
  */
 import type { AfterburnerStrategySignal } from './afterburnerStrategySignal';
 import type { AfterburnerStrategyStatusCurrentPosition } from './afterburnerStrategyStatusCurrentPosition';
+import type { AfterburnerStrategyStatusFreshnessStatus } from './afterburnerStrategyStatusFreshnessStatus';
 import type { AfterburnerStrategyStatusInitializationStatus } from './afterburnerStrategyStatusInitializationStatus';
 import type { AfterburnerStrategyStatusPendingDirection } from './afterburnerStrategyStatusPendingDirection';
+import type { AfterburnerStrategyStatusQualifyingDirection } from './afterburnerStrategyStatusQualifyingDirection';
 import type { AfterburnerStrategyStatusStatus } from './afterburnerStrategyStatusStatus';
 
 export interface AfterburnerStrategyStatus {
@@ -20,4 +22,13 @@ export interface AfterburnerStrategyStatus {
   latestCompletedSession: Date | null;
   lastSignal: AfterburnerStrategySignal | null;
   updatedAt: Date | null;
+  freshnessStatus: AfterburnerStrategyStatusFreshnessStatus;
+  /** @exclusiveMinimum 0 */
+  latestClosePrice: number | null;
+  /** @exclusiveMinimum 0 */
+  latestSma100: number | null;
+  /** @minimum 0 */
+  qualifyingCloseCount: number | null;
+  qualifyingDirection: AfterburnerStrategyStatusQualifyingDirection;
+  nextSessionOpenAt: Date | null;
 }
