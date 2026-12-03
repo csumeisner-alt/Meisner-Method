@@ -505,8 +505,9 @@ export default function OperationFastAndFuriousScreen() {
               <MetricCard
                 label="LAST CONFIRMED SIGNAL"
                 value={signalHistory[0]
-                  ? `${signalHistory[0].type} · ${formatSessionDate(signalHistory[0].confirmationSession)}`
+                  ? `${signalHistory[0].type}\n${formatSessionDate(signalHistory[0].confirmationSession)}`
                   : 'No saved signal'}
+                valueLines={2}
                 detail={signalHistory[0]
                   ? `Next session ${formatSessionDate(signalHistory[0].executionSession)}`
                   : 'No signal record is available'}
@@ -617,17 +618,27 @@ function MetricCard({
   detail,
   colors,
   accent,
+  valueLines = 1,
 }: {
   label: string;
   value: string;
   detail: string;
   colors: ReturnType<typeof useColors>;
   accent?: string;
+  valueLines?: number;
 }) {
   return (
     <View style={[styles.metricCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
       <Text style={[styles.metricLabel, { color: colors.mutedForeground }]}>{label}</Text>
-      <Text style={[styles.metricValue, { color: accent ?? colors.foreground, fontFamily: 'Inter_700Bold' }]} numberOfLines={1} adjustsFontSizeToFit>
+      <Text
+        style={[
+          styles.metricValue,
+          valueLines > 1 && styles.metricValueMultiLine,
+          { color: accent ?? colors.foreground, fontFamily: 'Inter_700Bold' },
+        ]}
+        numberOfLines={valueLines}
+        adjustsFontSizeToFit={valueLines === 1}
+      >
         {value}
       </Text>
       <Text style={[styles.metricDetail, { color: colors.mutedForeground }]} numberOfLines={2}>{detail}</Text>
@@ -779,6 +790,7 @@ const styles = StyleSheet.create({
   metricCard: { flexBasis: '48%', flexGrow: 1, minWidth: 130, minHeight: 96, borderWidth: 1, borderRadius: 14, padding: 12, justifyContent: 'space-between', gap: 7 },
   metricLabel: { fontSize: 9, letterSpacing: 0.65, fontFamily: 'Inter_600SemiBold' },
   metricValue: { fontSize: 18, lineHeight: 23 },
+  metricValueMultiLine: { fontSize: 15, lineHeight: 19 },
   metricDetail: { fontSize: 10, lineHeight: 14 },
   panel: { width: '100%', maxWidth: 720, borderWidth: 1, borderRadius: 17, padding: 15, gap: 14 },
   panelHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 9 },

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { once } from "node:events";
 import express from "express";
-import { createOperationFastAndFuriousRouter } from "./operationFastAndFuriousRoutes.ts";
+import { buildChartPoints, createOperationFastAndFuriousRouter } from "./operationFastAndFuriousRoutes.ts";
 import {
   InvalidAfterburnerHistoryError,
   type AfterburnerStrategyState,
@@ -88,6 +88,18 @@ function signalHistoryFixture(): AfterburnerSignalHistoryEntry[] {
     createdAt: "2026-12-03T16:00:00.000Z",
   }];
 }
+
+test("downsampled chart retains the newest completed close and every recorded signal date", () => {
+  const history = dashboardHistory(Array.from({ length: 902 }, (_, index) => 600 + index * 0.02));
+  const signal = signalHistoryFixture()[0]!;
+  const confirmationIndex = 899;
+  const signalDate = history.candles[confirmationIndex]!.sessionDate;
+  const points = buildChartPoints(history, [{ ...signal, confirmationSession: signalDate }]);
+
+  assert.equal(points.at(-1)?.sessionDate, history.latestCompletedSession);
+  assert.equal(points.at(-1)?.closePrice, history.candles.at(-1)?.close);
+  assert.ok(points.some((point) => point.sessionDate === signalDate));
+});
 
 async function withApi(
   fetchPrice: (symbol: string) => Promise<number | null>,

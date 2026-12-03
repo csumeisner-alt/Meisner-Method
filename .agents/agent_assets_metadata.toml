@@ -127,3 +127,45 @@ mtime_ms = 1796317163850
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:58965f84-f5cd-468c-aef9-3a6e5e38a00c/00390499-5908-480e-a1f1-8249b46934a2/1a5910f1-c76c-4856-9058-6ba24f761269"
 storage_version_token = "1796317204066047"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "IYjsoP56DkC_Qu-ympWP6"
+uri = "file://screenshots/afterburner-stage3-mobile-top.png"
+type = "image"
+title = "AFTERBURNER 1 mobile dashboard"
+description = "Phone-size browser capture with the recommended position, live prices, daily metrics, and full confirmation date."
+logical_id = "1230d5c7-8b7f-4af1-8931-cc79022e95a8"
+content_hash = "sha256:d3329ab923e3acc5c95e5e6c4bc08e3aea93b3cf0de6dbc889e776bbbeb9afb8"
+size = 56685
+mtime_ms = 1796332535554
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:58965f84-f5cd-468c-aef9-3a6e5e38a00c/1230d5c7-8b7f-4af1-8931-cc79022e95a8/956ce5d4-4d95-4d79-9ba1-319db195ed3a"
+storage_version_token = "1796332941588463"
+content_type = "image/png"
+
+[[outputs]]
+id = "ZoZw0IEDeZM7gWNdNY83p"
+uri = "file://screenshots/afterburner-stage3-mobile-chart.png"
+type = "image"
+title = "AFTERBURNER 1 VOO chart"
+description = "Phone-size browser capture of the full-history chart with all 89 BUY/SELL markers spaced into readable lanes."
+logical_id = "3656c10a-a40c-4c2e-9158-d4e47ac8cf6f"
+content_hash = "sha256:1641c33dc2d219f62d1961e52db4a93fba9647daeec2d0f4a54a8ec6b29aed64"
+size = 69591
+mtime_ms = 1796332535922
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:58965f84-f5cd-468c-aef9-3a6e5e38a00c/3656c10a-a40c-4c2e-9158-d4e47ac8cf6f/af417506-46de-459c-8ef4-1eb105078b60"
+storage_version_token = "1796332942123480"
+content_type = "image/png"
+
+[[outputs]]
+id = "oF8BIsv4Kj2nhvTU4106Y"
+uri = "file://screenshots/afterburner-stage3-mobile-history.png"
+type = "image"
+title = "AFTERBURNER 1 signal history"
+description = "Phone-size browser capture of the newest reconstructed audit records and their dates, prices, and execution sessions."
+logical_id = "68b68a9d-70ae-4acd-81ba-e31cda489ccb"
+content_hash = "sha256:fb87a83febad2a791c2fe68cb637187635fc361572f319ad251c47f96503fc45"
+size = 56963
+mtime_ms = 1796332536238
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:58965f84-f5cd-468c-aef9-3a6e5e38a00c/68b68a9d-70ae-4acd-81ba-e31cda489ccb/04e98741-8c5f-404a-9666-cbeed4a323d9"
+storage_version_token = "1796332942727240"
+content_type = "image/png"

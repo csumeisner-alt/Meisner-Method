@@ -266,7 +266,11 @@ export function buildChartPoints(
   const sampleEvery = Math.max(1, Math.ceil(history.candles.length / AFTERBURNER_CHART_MAX_POINTS));
   return history.candles
     .map((candle, index) => {
-      if (index % sampleEvery !== 0 && !signalDates.has(candle.sessionDate)) return null;
+      if (
+        index % sampleEvery !== 0
+        && index !== history.candles.length - 1
+        && !signalDates.has(candle.sessionDate)
+      ) return null;
       const sma100 = smaValues[index];
       if (sma100 == null || !Number.isFinite(sma100) || sma100 <= 0) return null;
       return {

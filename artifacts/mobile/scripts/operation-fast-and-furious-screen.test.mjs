@@ -84,4 +84,10 @@ test("dashboard and chart adapt to compact mobile widths", () => {
   assert.match(screen, /Math\.min\(window\.width - 36, 720\)/);
   assert.match(screen, /flexWrap: 'wrap'/);
   assert.match(screen, /maxWidth: 720/);
+  assert.match(screen, /valueLines=\{2\}/);
+  assert.match(screen, /metricValueMultiLine/);
+  const chart = readSource("../components/AfterburnerStrategyChart.tsx");
+  assert.match(chart, /spreadSignalMarkers/);
+  assert.match(chart, /Math\.abs\(displayY - y\) > 8/);
+  assert.match(chart, /signal\.confirmationSession/);
 });
