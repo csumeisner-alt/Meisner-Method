@@ -39,6 +39,18 @@ export function usePushNotifications() {
   const cancelledRef = useRef(false);
   const pushTokenRef = useRef<string | null>(null);
 
+  const disableRemoteDevice = useCallback(async () => {
+    try {
+      const installationId = await getInstallationId();
+      await apiFetch('/api/notifications/device', {
+        method: 'PATCH',
+        body: JSON.stringify({ installationId, enabled: false }),
+      });
+    } catch {
+      // The OS still blocks display locally; a later launch retries the server update.
+    }
+  }, [apiFetch]);
+
   const obtainToken = useCallback(async (Notifications: NotificationsModule): Promise<boolean> => {
     try {
       setRegistrationError(null);
@@ -116,6 +128,14 @@ export function usePushNotifications() {
             vibrationPattern: [0, 250, 150, 250],
             lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
           });
+          await Notifications.setNotificationChannelAsync('afterburner-alerts', {
+            name: 'AFTERBURNER 1',
+            description: 'Confirmed AFTERBURNER position changes and strategy data-health alerts.',
+            importance: Notifications.AndroidImportance.HIGH,
+            sound: 'default',
+            vibrationPattern: [0, 250, 150, 250],
+            lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+          });
         }
 
         const perm = await Notifications.getPermissionsAsync();
@@ -127,8 +147,10 @@ export function usePushNotifications() {
         } else if (perm.canAskAgain === false) {
           // Previously denied — OS won't re-show the dialog.
           setStatus('denied');
+          await disableRemoteDevice();
         } else {
           setStatus('unknown'); // we can still ask, in context
+          await disableRemoteDevice();
         }
       } catch {
         if (!cancelledRef.current) setStatus('unavailable');
@@ -136,7 +158,7 @@ export function usePushNotifications() {
     })();
 
     return () => { cancelledRef.current = true; };
-  }, [obtainToken]);
+  }, [disableRemoteDevice, obtainToken]);
 
   // Android users who previously denied permission are sent to system
   // settings. Re-check as soon as they return so the alert flow updates
@@ -156,13 +178,15 @@ export function usePushNotifications() {
         } else {
           setStatus(permission.canAskAgain === false ? 'denied' : 'unknown');
           setPushToken(null);
+          pushTokenRef.current = null;
+          await disableRemoteDevice();
         }
       } catch {
         // Keep the existing state if the settings handoff was interrupted.
       }
     });
     return () => subscription.remove();
-  }, [obtainToken]);
+  }, [disableRemoteDevice, obtainToken]);
 
   /**
    * Shows the native permission pop-up (Android 13+ POST_NOTIFICATIONS / iOS

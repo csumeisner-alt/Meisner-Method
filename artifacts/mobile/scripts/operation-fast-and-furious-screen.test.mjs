@@ -79,6 +79,17 @@ test("V5 explanation is collapsible and lists strict completed-close rules", () 
   assert.match(screen, /Recommendations are not executed trades/);
 });
 
+test("AFTERBURNER signal and health alerts have separate PIN-protected controls", () => {
+  assert.match(screen, /afterburner1-notification-preferences/);
+  assert.match(screen, /Confirmed BUY \/ SELL signals/);
+  assert.match(screen, /Data-health alerts/);
+  assert.match(screen, /requestPermissionAndGetToken\(\)/);
+  assert.match(screen, /notification-preferences/);
+  assert.match(screen, /notificationPreferencesStatus === 'unavailable'/);
+  assert.match(screen, /afterburner1-open-notification-settings/);
+  assert.match(screen, /accessibilityRole="switch"/);
+});
+
 test("dashboard and chart adapt to compact mobile widths", () => {
   assert.match(screen, /useWindowDimensions/);
   assert.match(screen, /Math\.min\(window\.width - 36, 720\)/);

@@ -9,6 +9,7 @@ import {
   type ValidatedAfterburnerHistory,
 } from "../lib/afterburnerV5.ts";
 import type { AfterburnerSignalHistoryEntry } from "../lib/afterburnerSignalLedger.ts";
+import type { AfterburnerNotificationPreferences } from "../lib/afterburnerNotificationStore.ts";
 
 const CLIENT_ID = "test-installation-12345";
 const DEFAULT_NOW = () => Date.parse("2026-12-03T16:00:00.000Z");
@@ -110,9 +111,15 @@ async function withApi(
   initializeStrategy?: (position: "SPXL" | "VOO") => Promise<AfterburnerStrategyState>,
   getValidatedHistory: () => Promise<ValidatedAfterburnerHistory> = async () => dashboardHistory(),
   getSignalHistory: () => Promise<AfterburnerSignalHistoryEntry[]> = async () => [],
+  getNotificationPreferences?: (installationId: string) => Promise<AfterburnerNotificationPreferences>,
+  saveNotificationPreferences?: (
+    installationId: string,
+    preferences: AfterburnerNotificationPreferences,
+  ) => Promise<AfterburnerNotificationPreferences>,
 ) {
   const app = express();
   app.use(express.json());
+  const storedPreferences = new Map<string, AfterburnerNotificationPreferences>();
   app.use(createOperationFastAndFuriousRouter(
     fetchPrice,
     getExpectedPin,
@@ -121,6 +128,13 @@ async function withApi(
     initializeStrategy,
     getValidatedHistory,
     getSignalHistory,
+    getNotificationPreferences ?? (async (installationId) => (
+      storedPreferences.get(installationId) ?? { signalsEnabled: false, healthEnabled: false }
+    )),
+    saveNotificationPreferences ?? (async (installationId, preferences) => {
+      storedPreferences.set(installationId, preferences);
+      return preferences;
+    }),
   ));
   const server = app.listen(0);
   await once(server, "listening");
@@ -133,6 +147,40 @@ async function withApi(
     await once(server, "close");
   }
 }
+
+test("notification preferences remain behind the dashboard PIN and save separate categories", async () => {
+  await withApi(
+    async () => null,
+    () => "7373",
+    async (baseUrl) => {
+      const update = (pin: string, signalsEnabled: boolean, healthEnabled: boolean) => fetch(
+        `${baseUrl}/operation-fast-and-furious/notification-preferences`,
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json", "x-operation-client-id": CLIENT_ID },
+          body: JSON.stringify({ pin, signalsEnabled, healthEnabled }),
+        },
+      );
+      const denied = await update("0000", true, false);
+      assert.equal(denied.status, 401);
+      const saved = await update("7373", true, false);
+      assert.equal(saved.status, 200);
+      assert.equal(saved.headers.get("cache-control"), "no-store");
+      assert.deepEqual(await saved.json(), {
+        preferences: { signalsEnabled: true, healthEnabled: false },
+      });
+
+      const dashboard = await fetch(`${baseUrl}/operation-fast-and-furious/dashboard`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-operation-client-id": CLIENT_ID },
+        body: JSON.stringify({ pin: "7373" }),
+      });
+      const body = await dashboard.json() as any;
+      assert.deepEqual(body.notificationPreferences, { signalsEnabled: true, healthEnabled: false });
+      assert.equal(body.notificationPreferencesStatus, "available");
+    },
+  );
+});
 
 test("dashboard requires a configured PIN and never exposes market quotes without it", async () => {
   await withApi(async () => 500, () => undefined, async (baseUrl) => {

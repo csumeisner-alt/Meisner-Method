@@ -6,9 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AfterburnerDailyChartPoint } from './afterburnerDailyChartPoint';
+import type { AfterburnerNotificationPreferences } from './afterburnerNotificationPreferences';
 import type { AfterburnerSignalHistoryEntry } from './afterburnerSignalHistoryEntry';
 import type { AfterburnerStrategyStatus } from './afterburnerStrategyStatus';
 import type { OperationFastAndFuriousDashboardChartStatus } from './operationFastAndFuriousDashboardChartStatus';
+import type { OperationFastAndFuriousDashboardNotificationPreferencesStatus } from './operationFastAndFuriousDashboardNotificationPreferencesStatus';
 import type { OperationFastAndFuriousPrice } from './operationFastAndFuriousPrice';
 
 export interface OperationFastAndFuriousDashboard {
@@ -21,4 +23,6 @@ export interface OperationFastAndFuriousDashboard {
   chartStatus: OperationFastAndFuriousDashboardChartStatus;
   chartPoints: AfterburnerDailyChartPoint[];
   signalHistory: AfterburnerSignalHistoryEntry[];
+  notificationPreferences: AfterburnerNotificationPreferences;
+  notificationPreferencesStatus: OperationFastAndFuriousDashboardNotificationPreferencesStatus;
 }

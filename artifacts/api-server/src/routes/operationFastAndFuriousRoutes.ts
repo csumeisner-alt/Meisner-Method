@@ -24,6 +24,11 @@ import {
   readAfterburnerSignalHistory,
   type AfterburnerSignalHistoryEntry,
 } from "../lib/afterburnerSignalLedger.ts";
+import {
+  readAfterburnerNotificationPreferences,
+  saveAfterburnerNotificationPreferences,
+  type AfterburnerNotificationPreferences,
+} from "../lib/afterburnerNotificationStore.ts";
 
 const SYMBOLS = ["VOO", "SPXL"] as const;
 const MAX_FAILED_ATTEMPTS = 5;
@@ -56,6 +61,19 @@ export function createOperationFastAndFuriousRouter(
   getValidatedHistory: () => Promise<ValidatedAfterburnerHistory> = fetchAfterburnerHistory,
   getSignalHistory: () => Promise<AfterburnerSignalHistoryEntry[]> = () => (
     readAfterburnerSignalHistory(strategyPool)
+  ),
+  getNotificationPreferences: (installationId: string) => Promise<AfterburnerNotificationPreferences> = (
+    (installationId) => readAfterburnerNotificationPreferences(strategyPool, installationId)
+  ),
+  saveNotificationPreferences: (
+    installationId: string,
+    preferences: AfterburnerNotificationPreferences,
+  ) => Promise<AfterburnerNotificationPreferences> = (
+    (installationId, preferences) => saveAfterburnerNotificationPreferences(
+      strategyPool,
+      installationId,
+      preferences,
+    )
   ),
 ) {
   const router = Router();
@@ -111,7 +129,7 @@ export function createOperationFastAndFuriousRouter(
   router.post("/operation-fast-and-furious/dashboard", async (req: any, res: any): Promise<void> => {
     if (!authorize(req, res)) return;
     const observedAt = new Date(now()).toISOString();
-    const [quotes, historyResult, strategyResult, signalHistoryResult] = await Promise.all([
+    const [quotes, historyResult, strategyResult, signalHistoryResult, preferenceResult] = await Promise.all([
       Promise.all(SYMBOLS.map(async (symbol) => {
       try {
         const currentPrice = await fetchPrice(symbol);
@@ -139,6 +157,10 @@ export function createOperationFastAndFuriousRouter(
       getSignalHistory().then(
         (entries) => ({ entries, error: null as unknown }),
         (error: unknown) => ({ entries: null, error }),
+      ),
+      getNotificationPreferences(String(req.get("x-operation-client-id"))).then(
+        (preferences) => ({ preferences, error: null as unknown }),
+        (error: unknown) => ({ preferences: null, error }),
       ),
     ]);
     if (signalHistoryResult.error || !signalHistoryResult.entries) {
@@ -171,13 +193,46 @@ export function createOperationFastAndFuriousRouter(
     if (strategyResult.error) {
       logger.warn({ err: strategyResult.error }, "AFTERBURNER strategy state is unavailable to the dashboard");
     }
+    if (preferenceResult.error) {
+      logger.warn({ err: preferenceResult.error }, "AFTERBURNER notification preferences are unavailable to the dashboard");
+    }
     res.json({
       quotes,
       strategy: dashboardStrategy,
       chartStatus: historyStatus,
       chartPoints,
       signalHistory: signalHistoryResult.entries,
+      notificationPreferences: preferenceResult.preferences ?? {
+        signalsEnabled: false,
+        healthEnabled: false,
+      },
+      notificationPreferencesStatus: preferenceResult.error ? "unavailable" : "available",
     });
+  });
+
+  router.put("/operation-fast-and-furious/notification-preferences", async (req: any, res: any): Promise<void> => {
+    if (!authorize(req, res)) return;
+    const { signalsEnabled, healthEnabled } = req.body ?? {};
+    if (typeof signalsEnabled !== "boolean" || typeof healthEnabled !== "boolean") {
+      res.status(400).json({
+        error: "INVALID_NOTIFICATION_PREFERENCES",
+        message: "Choose whether AFTERBURNER signal alerts and data-health alerts are enabled.",
+      });
+      return;
+    }
+    try {
+      const preferences = await saveNotificationPreferences(
+        String(req.get("x-operation-client-id")),
+        { signalsEnabled, healthEnabled },
+      );
+      res.json({ preferences });
+    } catch (error) {
+      logger.warn({ err: error }, "AFTERBURNER notification preferences could not be saved");
+      res.status(503).json({
+        error: "NOTIFICATION_PREFERENCES_UNAVAILABLE",
+        message: "Notification settings could not be saved. No preference was changed.",
+      });
+    }
   });
 
   router.post("/operation-fast-and-furious/initialize", async (req: any, res: any): Promise<void> => {

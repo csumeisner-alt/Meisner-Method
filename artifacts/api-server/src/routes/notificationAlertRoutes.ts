@@ -61,6 +61,25 @@ export function createNotificationAlertRouter(
     }
   });
 
+  router.patch("/notifications/device", requireSchema, async (req: any, res: any) => {
+    const { installationId, enabled } = req.body ?? {};
+    if (!validInstallationId(installationId) || enabled !== false) {
+      res.status(400).json({ error: "valid installationId and enabled=false required" });
+      return;
+    }
+    try {
+      const result = await db.query(
+        `UPDATE push_devices
+            SET enabled = FALSE, updated_at = NOW()
+          WHERE installation_id = $1`,
+        [installationId],
+      );
+      res.json({ ok: true, updated: Number(result.rowCount ?? 0) > 0 });
+    } catch (e: any) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+
   router.get("/notifications/alerts", requireSchema, async (req: any, res: any) => {
     const installationId = req.query.installationId;
     if (!validInstallationId(installationId)) {

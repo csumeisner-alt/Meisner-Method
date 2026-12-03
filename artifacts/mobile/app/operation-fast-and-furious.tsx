@@ -26,6 +26,8 @@ import { AmericanSteelBackground } from '@/components/AmericanSteelBackground';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { getInstallationId } from '@/lib/installation';
 import { AfterburnerStrategyChart } from '@/components/AfterburnerStrategyChart';
+import { usePushNotifications } from '@/hooks/usePushNotifications';
+import { useApi } from '@/hooks/useApi';
 
 const REFRESH_INTERVAL_MS = 2 * 60_000;
 
@@ -65,6 +67,13 @@ export default function OperationFastAndFuriousScreen() {
   const insets = useSafeAreaInsets();
   const colors = useColors();
   const window = useWindowDimensions();
+  const { apiFetch } = useApi();
+  const {
+    status: pushPermissionStatus,
+    registrationError: pushRegistrationError,
+    requestPermissionAndGetToken,
+    openNotificationSettings,
+  } = usePushNotifications();
   const [focused, setFocused] = useState(false);
   const [installationId, setInstallationId] = useState('');
   const { mutateAsync: fetchDashboard, reset: resetDashboardMutation } = useGetOperationFastAndFuriousDashboard({
@@ -84,6 +93,13 @@ export default function OperationFastAndFuriousScreen() {
   const [chartStatus, setChartStatus] = useState<OperationFastAndFuriousDashboard['chartStatus']>('unavailable');
   const [chartPoints, setChartPoints] = useState<AfterburnerDailyChartPoint[]>([]);
   const [signalHistory, setSignalHistory] = useState<AfterburnerSignalHistoryEntry[]>([]);
+  const [notificationPreferences, setNotificationPreferences] = useState({
+    signalsEnabled: false,
+    healthEnabled: false,
+  });
+  const [notificationPreferencesStatus, setNotificationPreferencesStatus] = useState<'available' | 'unavailable'>('unavailable');
+  const [notificationSaving, setNotificationSaving] = useState(false);
+  const [notificationError, setNotificationError] = useState('');
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -113,6 +129,8 @@ export default function OperationFastAndFuriousScreen() {
       setChartStatus(response.chartStatus);
       setChartPoints(response.chartPoints);
       setSignalHistory(response.signalHistory);
+      setNotificationPreferences(response.notificationPreferences);
+      setNotificationPreferencesStatus(response.notificationPreferencesStatus);
       const latestObservation = response.quotes
         .map((quote) => quote.observedAt)
         .filter((value): value is string => value != null)
@@ -148,6 +166,52 @@ export default function OperationFastAndFuriousScreen() {
       refreshBusyRef.current = false;
     }
   }, [authorized, fetchDashboard, installationId]);
+
+  const updateNotificationPreference = useCallback(async (
+    preference: 'signalsEnabled' | 'healthEnabled',
+    enabled: boolean,
+  ) => {
+    if (notificationSaving || !authorized || !installationId || pin.length !== 4) return;
+    setNotificationError('');
+    setNotificationSaving(true);
+    try {
+      if (enabled) {
+        const token = await requestPermissionAndGetToken();
+        if (!token) {
+          setNotificationError(
+            pushPermissionStatus === 'denied'
+              ? 'Notifications are blocked. Open device settings to allow them.'
+              : pushRegistrationError || 'Notification permission or push registration is unavailable on this device.',
+          );
+          return;
+        }
+      }
+      const next = { ...notificationPreferences, [preference]: enabled };
+      const response = await apiFetch<{
+        preferences: { signalsEnabled: boolean; healthEnabled: boolean };
+      }>('/api/operation-fast-and-furious/notification-preferences', {
+        method: 'PUT',
+        headers: { 'X-Operation-Client-Id': installationId },
+        body: JSON.stringify({ pin, ...next }),
+      });
+      setNotificationPreferences(response.preferences);
+      setNotificationPreferencesStatus('available');
+    } catch {
+      setNotificationError('Could not save notification settings. Your previous settings are unchanged.');
+    } finally {
+      setNotificationSaving(false);
+    }
+  }, [
+    apiFetch,
+    authorized,
+    installationId,
+    notificationPreferences,
+    notificationSaving,
+    pin,
+    pushPermissionStatus,
+    pushRegistrationError,
+    requestPermissionAndGetToken,
+  ]);
 
   const submitPin = useCallback(async () => {
     if (pin.length !== 4 || !installationId) {
@@ -192,6 +256,9 @@ export default function OperationFastAndFuriousScreen() {
     setChartStatus('unavailable');
     setChartPoints([]);
     setSignalHistory([]);
+    setNotificationPreferences({ signalsEnabled: false, healthEnabled: false });
+    setNotificationPreferencesStatus('unavailable');
+    setNotificationError('');
     setHistoryExpanded(false);
     setCheckedAt(null);
     setError('');
@@ -583,6 +650,71 @@ export default function OperationFastAndFuriousScreen() {
 
             <StrategyRules colors={colors} />
 
+            <View
+              testID="afterburner1-notification-preferences"
+              style={[styles.notificationPanel, { backgroundColor: colors.card, borderColor: colors.border }]}
+            >
+              <View style={styles.panelHeading}>
+                <View>
+                  <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>
+                    NOTIFICATIONS
+                  </Text>
+                  <Text style={[styles.sectionCaption, { color: colors.mutedForeground }]}>
+                    Separate controls · device permission required
+                  </Text>
+                </View>
+                <Feather name="bell" size={17} color={colors.primary} />
+              </View>
+              {notificationPreferencesStatus === 'unavailable' ? (
+                <Text testID="afterburner1-notification-settings-unavailable" style={[styles.body, { color: colors.gradeCaution }]}>
+                  Notification settings are unavailable. Try refreshing the dashboard before changing them.
+                </Text>
+              ) : (
+                <>
+                  <NotificationPreferenceRow
+                    title="Confirmed BUY / SELL signals"
+                    detail="Only live V5 position transitions; no preliminary or reconstructed signals."
+                    enabled={notificationPreferences.signalsEnabled}
+                    disabled={notificationSaving || Platform.OS === 'web'}
+                    onToggle={(enabled) => { void updateNotificationPreference('signalsEnabled', enabled); }}
+                    colors={colors}
+                    testID="afterburner1-signal-notifications"
+                  />
+                  <NotificationPreferenceRow
+                    title="Data-health alerts"
+                    detail="One alert when stale data, unavailable data, or an evaluation failure begins."
+                    enabled={notificationPreferences.healthEnabled}
+                    disabled={notificationSaving || Platform.OS === 'web'}
+                    onToggle={(enabled) => { void updateNotificationPreference('healthEnabled', enabled); }}
+                    colors={colors}
+                    testID="afterburner1-health-notifications"
+                  />
+                  {Platform.OS === 'web' && (
+                    <Text style={[styles.notificationHint, { color: colors.mutedForeground }]}>
+                      Push notifications can be enabled from the installed mobile app.
+                    </Text>
+                  )}
+                </>
+              )}
+              {!!notificationError && (
+                <Text testID="afterburner1-notification-error" accessibilityRole="alert" style={[styles.error, { color: colors.destructive }]}>
+                  {notificationError}
+                </Text>
+              )}
+              {(notificationError.includes('Open device settings') || pushPermissionStatus === 'denied') && Platform.OS !== 'web' && (
+                <Pressable
+                  testID="afterburner1-open-notification-settings"
+                  accessibilityRole="button"
+                  onPress={openNotificationSettings}
+                  style={[styles.notificationSettingsButton, { borderColor: colors.border }]}
+                >
+                  <Text style={[styles.notificationSettingsText, { color: colors.primary, fontFamily: 'Inter_600SemiBold' }]}>
+                    OPEN DEVICE SETTINGS
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+
             <Pressable
               testID="operation-fast-and-furious-refresh"
               accessibilityRole="button"
@@ -609,6 +741,61 @@ export default function OperationFastAndFuriousScreen() {
         )}
       </KeyboardAwareScrollViewCompat>
     </AmericanSteelBackground>
+  );
+}
+
+function NotificationPreferenceRow({
+  title,
+  detail,
+  enabled,
+  disabled,
+  onToggle,
+  colors,
+  testID,
+}: {
+  title: string;
+  detail: string;
+  enabled: boolean;
+  disabled: boolean;
+  onToggle: (enabled: boolean) => void;
+  colors: ReturnType<typeof useColors>;
+  testID: string;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="switch"
+      accessibilityLabel={title}
+      accessibilityState={{ checked: enabled, disabled }}
+      disabled={disabled}
+      onPress={() => onToggle(!enabled)}
+      style={[styles.notificationRow, { borderColor: colors.border, opacity: disabled ? 0.56 : 1 }]}
+    >
+      <View style={styles.notificationCopy}>
+        <Text style={[styles.notificationTitle, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>
+          {title}
+        </Text>
+        <Text style={[styles.notificationHint, { color: colors.mutedForeground }]}>
+          {detail}
+        </Text>
+      </View>
+      <View
+        style={[
+          styles.notificationSwitch,
+          { backgroundColor: enabled ? colors.primary : colors.background, borderColor: enabled ? colors.primary : colors.border },
+        ]}
+      >
+        <View
+          style={[
+            styles.notificationThumb,
+            {
+              backgroundColor: enabled ? colors.background : colors.mutedForeground,
+              alignSelf: enabled ? 'flex-end' : 'flex-start',
+            },
+          ]}
+        />
+      </View>
+    </Pressable>
   );
 }
 
@@ -818,6 +1005,15 @@ const styles = StyleSheet.create({
   ruleIndex: { width: 22, fontSize: 10, paddingTop: 2 },
   ruleText: { flex: 1, fontSize: 12, lineHeight: 18 },
   ruleDisclaimer: { fontSize: 12, lineHeight: 18, borderTopWidth: 1, paddingTop: 11, marginTop: 2 },
+  notificationPanel: { width: '100%', maxWidth: 720, borderWidth: 1, borderRadius: 16, padding: 15, gap: 10 },
+  notificationRow: { minHeight: 70, borderWidth: 1, borderRadius: 12, padding: 11, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  notificationCopy: { flex: 1, gap: 4 },
+  notificationTitle: { fontSize: 12, lineHeight: 17 },
+  notificationHint: { fontSize: 10, lineHeight: 14 },
+  notificationSwitch: { width: 43, height: 25, borderWidth: 1, borderRadius: 13, padding: 3, justifyContent: 'center' },
+  notificationThumb: { width: 17, height: 17, borderRadius: 9 },
+  notificationSettingsButton: { minHeight: 42, borderWidth: 1, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+  notificationSettingsText: { fontSize: 10, letterSpacing: 0.5 },
   refreshButton: { width: '100%', maxWidth: 720, minHeight: 49, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
   refreshNote: { width: '100%', maxWidth: 720, textAlign: 'center', fontSize: 11, lineHeight: 17 },
   noticeCard: { width: '100%', maxWidth: 720, flexDirection: 'row', gap: 11, borderWidth: 1, borderRadius: 14, padding: 14, marginTop: 1 },

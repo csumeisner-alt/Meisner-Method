@@ -1097,6 +1097,20 @@ export interface OperationFastAndFuriousDashboardRequest {
   pin: string;
 }
 
+export interface AfterburnerNotificationPreferences {
+  signalsEnabled: boolean;
+  healthEnabled: boolean;
+}
+
+export type AfterburnerNotificationPreferencesRequest = OperationFastAndFuriousDashboardRequest & {
+  signalsEnabled: boolean;
+  healthEnabled: boolean;
+};
+
+export interface AfterburnerNotificationPreferencesResponse {
+  preferences: AfterburnerNotificationPreferences;
+}
+
 export type AfterburnerManualInitializationRequestInitialPosition = typeof AfterburnerManualInitializationRequestInitialPosition[keyof typeof AfterburnerManualInitializationRequestInitialPosition];
 
 
@@ -1254,6 +1268,14 @@ export const OperationFastAndFuriousDashboardChartStatus = {
   unavailable: 'unavailable',
 } as const;
 
+export type OperationFastAndFuriousDashboardNotificationPreferencesStatus = typeof OperationFastAndFuriousDashboardNotificationPreferencesStatus[keyof typeof OperationFastAndFuriousDashboardNotificationPreferencesStatus];
+
+
+export const OperationFastAndFuriousDashboardNotificationPreferencesStatus = {
+  available: 'available',
+  unavailable: 'unavailable',
+} as const;
+
 export interface AfterburnerDailyChartPoint {
   sessionDate: string;
   /** @exclusiveMinimum 0 */
@@ -1326,6 +1348,8 @@ export interface OperationFastAndFuriousDashboard {
   chartStatus: OperationFastAndFuriousDashboardChartStatus;
   chartPoints: AfterburnerDailyChartPoint[];
   signalHistory: AfterburnerSignalHistoryEntry[];
+  notificationPreferences: AfterburnerNotificationPreferences;
+  notificationPreferencesStatus: OperationFastAndFuriousDashboardNotificationPreferencesStatus;
 }
 
 export interface AnalyzeStockRequest {

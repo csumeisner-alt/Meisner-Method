@@ -73,6 +73,7 @@ class FakeStrategyPool {
   state: Record<string, unknown> | null = null;
   statements: string[] = [];
   ledgerRows = new Map<string, unknown[]>();
+  ledgerSignalIds = new Map<string, number>();
 
   async connect() {
     return {
@@ -89,8 +90,11 @@ class FakeStrategyPool {
     this.statements.push(text);
     if (text.startsWith("INSERT INTO afterburner_signal_history")) {
       const key = `${values[0]}:${values[7]}`;
-      if (!this.ledgerRows.has(key)) this.ledgerRows.set(key, [...values]);
-      return { rows: [] };
+      if (!this.ledgerRows.has(key)) {
+        this.ledgerRows.set(key, [...values]);
+        this.ledgerSignalIds.set(key, this.ledgerRows.size);
+      }
+      return { rows: [{ signal_id: this.ledgerSignalIds.get(key) }] };
     }
     if (text.startsWith("INSERT INTO afterburner_strategy_state")) {
       if (!this.state) {
@@ -157,6 +161,7 @@ test("bootstrap is stored under a row lock without emitting a trade signal", asy
   assert.equal(pool.state?.["current_position"], "SPXL");
   assert.ok(pool.statements.some((sql) => sql.includes("FOR UPDATE")));
   assert.ok(pool.statements.includes("COMMIT"));
+  assert.equal(pool.statements.some((sql) => sql.includes("INSERT INTO afterburner_notification_outbox")), false);
   assert.equal(pool.statements.some((sql) => /\bpaper_|brokerage|(?:FROM|INTO)\s+orders\b/i.test(sql)), false);
 });
 
@@ -211,12 +216,31 @@ test("a later two-close transition persists one SELL signal and the VOO target",
   assert.equal(liveRows[0]?.[9], 99.82);
   assert.equal(liveRows[0]?.[12], "live_worker");
   assert.equal(liveRows[0]?.[14], new Date(FIXED_NOW).toISOString());
+  assert.equal(pool.statements.filter((sql) => sql.includes("INSERT INTO afterburner_notification_outbox")).length, 1);
   await runAfterburnerV5Cycle(
     pool,
     history([...Array(99).fill(100), 101, 101, 90, 90]),
     () => new Date(FIXED_NOW),
   );
   assert.equal([...pool.ledgerRows.values()].filter((row) => row[12] === "live_worker").length, 1);
+});
+
+test("one qualifying completed close remains pending and does not enqueue a notification", async () => {
+  const pool = new FakeStrategyPool();
+  await runAfterburnerV5Cycle(
+    pool,
+    history([...Array(99).fill(100), 101, 101]),
+    () => new Date(FIXED_NOW),
+  );
+  const result = await runAfterburnerV5Cycle(
+    pool,
+    history([...Array(99).fill(100), 101, 101, 90]),
+    () => new Date(FIXED_NOW),
+  );
+
+  assert.equal(result.signals.length, 0);
+  assert.equal(result.state.pendingDirection, "below");
+  assert.equal(pool.statements.some((sql) => sql.includes("INSERT INTO afterburner_notification_outbox")), false);
 });
 
 test("PostgreSQL DATE values are restored as calendar days", async () => {

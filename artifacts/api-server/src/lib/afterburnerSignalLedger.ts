@@ -204,8 +204,8 @@ export async function insertAfterburnerSignalLedgerEntry(
   queryable: LedgerQueryable,
   entry: AfterburnerSignalLedgerInsert,
   sourceReference: string | null = null,
-): Promise<void> {
-  await queryable.query(
+): Promise<number | null> {
+  const inserted = await queryable.query(
     `INSERT INTO afterburner_signal_history
       (strategy_id, signal_type, previous_position, new_position,
        first_qualifying_session, first_qualifying_close, first_qualifying_sma100,
@@ -213,7 +213,8 @@ export async function insertAfterburnerSignalLedgerEntry(
        source, source_reference, created_at)
      VALUES ($1, $2, $3, $4, $5::date, $6, $7, $8::date, $9, $10,
              $11::date, $12::timestamptz, $13, $14, $15::timestamptz)
-     ON CONFLICT (strategy_id, confirmation_session) DO NOTHING`,
+      ON CONFLICT (strategy_id, confirmation_session) DO NOTHING
+      RETURNING signal_id`,
     [
       AFTERBURNER_STRATEGY_ID,
       entry.type,
@@ -232,6 +233,17 @@ export async function insertAfterburnerSignalLedgerEntry(
       entry.createdAt || new Date().toISOString(),
     ],
   );
+  const insertedId = Number(inserted.rows[0]?.["signal_id"]);
+  if (Number.isSafeInteger(insertedId) && insertedId > 0) return insertedId;
+  if (entry.source !== "live_worker") return null;
+  const existing = await queryable.query(
+    `SELECT signal_id
+       FROM afterburner_signal_history
+      WHERE strategy_id = $1 AND confirmation_session = $2::date`,
+    [AFTERBURNER_STRATEGY_ID, entry.confirmationSession],
+  );
+  const existingId = Number(existing.rows[0]?.["signal_id"]);
+  return Number.isSafeInteger(existingId) && existingId > 0 ? existingId : null;
 }
 
 export function liveAfterburnerSignalToLedgerEntry(

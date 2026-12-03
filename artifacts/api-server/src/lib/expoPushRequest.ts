@@ -23,3 +23,18 @@ export function sendExpoPushRequest(
     signal: AbortSignal.timeout(timeoutMs),
   });
 }
+
+export function sendExpoPushReceiptRequest(
+  ticketIds: string[],
+  {
+    timeoutMs = EXPO_PUSH_REQUEST_TIMEOUT_MS,
+    fetchImpl = fetch,
+  }: ExpoPushRequestOptions = {},
+): Promise<Response> {
+  return fetchImpl("https://exp.host/--/api/v2/push/getReceipts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Accept": "application/json" },
+    body: JSON.stringify({ ids: ticketIds }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+}

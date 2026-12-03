@@ -2410,7 +2410,12 @@ export const GetOperationFastAndFuriousDashboardResponse = zod.object({
   "executionAt": zod.coerce.date(),
   "source": zod.enum(['reconstructed_audit', 'live_worker']),
   "createdAt": zod.coerce.date()
-}))
+})),
+  "notificationPreferences": zod.object({
+  "signalsEnabled": zod.boolean(),
+  "healthEnabled": zod.boolean()
+}),
+  "notificationPreferencesStatus": zod.enum(['available', 'unavailable'])
 })
 
 
@@ -2474,6 +2479,39 @@ export const InitializeAfterburnerV5ManualPositionResponse = zod.object({
   "qualifyingCloseCount": zod.number().min(initializeAfterburnerV5ManualPositionResponseStrategyQualifyingCloseCountMin).nullable(),
   "qualifyingDirection": zod.enum(['above', 'below']).nullable(),
   "nextSessionOpenAt": zod.coerce.date().nullable()
+})
+})
+
+
+/**
+ * Saves signal and data-health preferences for the anonymous app installation. Enabling push alerts also requires device notification permission and a registered push token.
+ * @summary Update PIN-protected AFTERBURNER notification preferences
+ */
+export const updateAfterburnerNotificationPreferencesHeaderXOperationClientIdMin = 12;
+export const updateAfterburnerNotificationPreferencesHeaderXOperationClientIdMax = 128;
+
+
+export const updateAfterburnerNotificationPreferencesHeaderXOperationClientIdRegExp = new RegExp('^[A-Za-z0-9._-]+$');
+
+
+export const UpdateAfterburnerNotificationPreferencesHeader = zod.object({
+  "X-Operation-Client-Id": zod.string().min(updateAfterburnerNotificationPreferencesHeaderXOperationClientIdMin).max(updateAfterburnerNotificationPreferencesHeaderXOperationClientIdMax).regex(updateAfterburnerNotificationPreferencesHeaderXOperationClientIdRegExp)
+})
+
+export const updateAfterburnerNotificationPreferencesBodyOnePinRegExp = new RegExp('^[0-9]{4}$');
+
+
+export const UpdateAfterburnerNotificationPreferencesBody = zod.object({
+  "pin": zod.string().regex(updateAfterburnerNotificationPreferencesBodyOnePinRegExp)
+}).and(zod.object({
+  "signalsEnabled": zod.boolean(),
+  "healthEnabled": zod.boolean()
+}))
+
+export const UpdateAfterburnerNotificationPreferencesResponse = zod.object({
+  "preferences": zod.object({
+  "signalsEnabled": zod.boolean(),
+  "healthEnabled": zod.boolean()
 })
 })
 

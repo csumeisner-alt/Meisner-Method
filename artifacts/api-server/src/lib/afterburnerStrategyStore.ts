@@ -17,6 +17,7 @@ import {
   insertAfterburnerSignalLedgerEntry,
   liveAfterburnerSignalToLedgerEntry,
 } from "./afterburnerSignalLedger.ts";
+import { enqueueAfterburnerSignalNotifications } from "./afterburnerNotificationStore.ts";
 
 type QueryResult = { rows: Array<Record<string, any>> };
 type Queryable = {
@@ -240,10 +241,16 @@ export async function runAfterburnerV5Cycle(
         : initializeAfterburnerFromHistory(history, now);
     const signalCreatedAt = now().toISOString();
     for (const signal of result.signals) {
-      await insertAfterburnerSignalLedgerEntry(
-        client,
-        liveAfterburnerSignalToLedgerEntry(signal, history.candles, signalCreatedAt),
+      const ledgerEntry = liveAfterburnerSignalToLedgerEntry(
+        signal,
+        history.candles,
+        signalCreatedAt,
       );
+      const signalId = await insertAfterburnerSignalLedgerEntry(client, ledgerEntry);
+      if (!signalId) {
+        throw new Error("AFTERBURNER confirmed signal was not persisted to its historical ledger.");
+      }
+      await enqueueAfterburnerSignalNotifications(client, signalId, ledgerEntry);
     }
     await writeState(client, result.state);
     await client.query("COMMIT");

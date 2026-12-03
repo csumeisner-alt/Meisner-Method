@@ -1509,6 +1509,58 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AnalysisError"
+  /operation-fast-and-furious/notification-preferences:
+    put:
+      operationId: updateAfterburnerNotificationPreferences
+      tags: [stocks]
+      summary: Update PIN-protected AFTERBURNER notification preferences
+      description: Saves signal and data-health preferences for the anonymous app installation. Enabling push alerts also requires device notification permission and a registered push token.
+      parameters:
+        - in: header
+          name: X-Operation-Client-Id
+          required: true
+          schema:
+            type: string
+            minLength: 12
+            maxLength: 128
+            pattern: "^[A-Za-z0-9._-]+$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AfterburnerNotificationPreferencesRequest"
+      responses:
+        "200":
+          description: Notification preferences saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AfterburnerNotificationPreferencesResponse"
+        "400":
+          description: Client identifier or preference values are invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisError"
+        "401":
+          description: Access PIN is invalid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisError"
+        "429":
+          description: Too many invalid PIN attempts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisError"
+        "503":
+          description: Notification preferences could not be saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalysisError"
   /stocks/market-pulse:
     get:
       operationId: getMarketPulse
@@ -2805,6 +2857,33 @@ components:
           pattern: "^[0-9]{4}$"
       required: [pin]
 
+    AfterburnerNotificationPreferences:
+      type: object
+      properties:
+        signalsEnabled:
+          type: boolean
+        healthEnabled:
+          type: boolean
+      required: [signalsEnabled, healthEnabled]
+
+    AfterburnerNotificationPreferencesRequest:
+      allOf:
+        - $ref: "#/components/schemas/OperationFastAndFuriousDashboardRequest"
+        - type: object
+          properties:
+            signalsEnabled:
+              type: boolean
+            healthEnabled:
+              type: boolean
+          required: [signalsEnabled, healthEnabled]
+
+    AfterburnerNotificationPreferencesResponse:
+      type: object
+      properties:
+        preferences:
+          $ref: "#/components/schemas/AfterburnerNotificationPreferences"
+      required: [preferences]
+
     AfterburnerManualInitializationRequest:
       type: object
       properties:
@@ -2861,7 +2940,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AfterburnerSignalHistoryEntry"
-      required: [quotes, strategy, chartStatus, chartPoints, signalHistory]
+        notificationPreferences:
+          $ref: "#/components/schemas/AfterburnerNotificationPreferences"
+        notificationPreferencesStatus:
+          type: string
+          enum: [available, unavailable]
+      required:
+        - quotes
+        - strategy
+        - chartStatus
+        - chartPoints
+        - signalHistory
+        - notificationPreferences
+        - notificationPreferencesStatus
 
     AfterburnerStrategyStatus:
       type: object

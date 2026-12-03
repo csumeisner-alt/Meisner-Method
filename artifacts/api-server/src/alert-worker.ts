@@ -24,12 +24,26 @@ import { purgeExpiredEventArenaEntries } from "./lib/eventArenaRetention.js";
 import { prepareLightningRoundEvents } from "./routes/eventArenaRoutes.js";
 import { fetchYahooChartPrice } from "./lib/marketPrice.js";
 import { sendExpoPushRequest } from "./lib/expoPushRequest.js";
+import { sendExpoPushReceiptRequest } from "./lib/expoPushRequest.js";
 import { fetchAfterburnerHistory } from "./lib/afterburnerHistoryProvider.js";
 import {
   markAfterburnerDataUnavailable,
   runAfterburnerV5Cycle,
 } from "./lib/afterburnerStrategyStore.js";
 import { InvalidAfterburnerHistoryError } from "./lib/afterburnerV5.js";
+import {
+  afterburnerHealthIssues,
+  classifyAfterburnerPushReceipt,
+  classifyAfterburnerPushTicket,
+  PostgresAfterburnerOutboxRepository,
+  recordAfterburnerHealthIssue,
+  resolveAfterburnerHealthIssue,
+  runAfterburnerNotificationDeliveryCycle,
+  type AfterburnerHealthIssue,
+  type AfterburnerNotificationDelivery,
+  type AfterburnerPushOutcome,
+  type AfterburnerReceiptOutcome,
+} from "./lib/afterburnerNotificationStore.js";
 import { processDueLightningRoundOrders } from "./lib/lightningRoundExecution.js";
 import {
   runLightningRoundCompletionCycle,
@@ -197,8 +211,42 @@ async function runAfterburnerStrategyCycle(): Promise<void> {
   if (afterburnerCycleRunning) return;
   afterburnerCycleRunning = true;
   try {
-    const history = await fetchAfterburnerHistory();
-    const result = await runAfterburnerV5Cycle(pool, history);
+    let history: Awaited<ReturnType<typeof fetchAfterburnerHistory>>;
+    try {
+      history = await fetchAfterburnerHistory();
+    } catch (error) {
+      const issue: AfterburnerHealthIssue = error instanceof InvalidAfterburnerHistoryError
+        && /stale/i.test(error.message)
+        ? "stale_data"
+        : "market_data_unavailable";
+      await markAfterburnerUnavailableSafely(error instanceof InvalidAfterburnerHistoryError);
+      await recordAfterburnerHealthIssueSafely(issue);
+      logger.warn(
+        { err: error, issue },
+        "[afterburner] validated VOO daily history is unavailable; no signal generated",
+      );
+      return;
+    }
+
+    let result: Awaited<ReturnType<typeof runAfterburnerV5Cycle>>;
+    try {
+      result = await runAfterburnerV5Cycle(pool, history);
+    } catch (error) {
+      await markAfterburnerUnavailableSafely(false);
+      await recordAfterburnerHealthIssueSafely("evaluation_failure");
+      logger.warn({ err: error }, "[afterburner] V5 evaluation failed; no signal generated");
+      return;
+    }
+
+    if (result.state.dataStatus !== "available") {
+      await recordAfterburnerHealthIssueSafely("market_data_unavailable");
+    } else {
+      for (const issue of afterburnerHealthIssues()) {
+        await resolveAfterburnerHealthIssue(pool, issue).catch((error) => {
+          logger.warn({ err: error, issue }, "[afterburner] could not close recovered data-health incident");
+        });
+      }
+    }
     logger.info(
       {
         initializationStatus: result.state.initializationStatus,
@@ -213,22 +261,82 @@ async function runAfterburnerStrategyCycle(): Promise<void> {
     for (const signal of result.signals) {
       logger.info(
         { signal },
-        "[afterburner] V5 position transition confirmed; no trade or notification was sent",
+        "[afterburner] V5 position transition confirmed; no trade was placed",
       );
     }
   } catch (error) {
-    try {
-      await markAfterburnerDataUnavailable(
-        pool,
-        () => new Date(),
-        error instanceof InvalidAfterburnerHistoryError,
-      );
-    } catch (storeError) {
-      logger.warn({ err: storeError }, "[afterburner] could not persist data-unavailable status");
-    }
-    logger.warn({ err: error }, "[afterburner] V5 strategy data is unavailable; no signal generated");
+    await markAfterburnerUnavailableSafely(error instanceof InvalidAfterburnerHistoryError);
+    await recordAfterburnerHealthIssueSafely("evaluation_failure");
+    logger.warn({ err: error }, "[afterburner] strategy cycle failed; no signal generated");
   } finally {
     afterburnerCycleRunning = false;
+  }
+}
+
+async function markAfterburnerUnavailableSafely(requireManualInitialization: boolean) {
+  try {
+    await markAfterburnerDataUnavailable(
+      pool,
+      () => new Date(),
+      requireManualInitialization,
+    );
+  } catch (error) {
+    logger.warn({ err: error }, "[afterburner] could not persist data-unavailable status");
+  }
+}
+
+async function recordAfterburnerHealthIssueSafely(issue: AfterburnerHealthIssue) {
+  try {
+    const result = await recordAfterburnerHealthIssue(pool, issue);
+    if (result.opened) {
+      logger.warn({ issue, incidentId: result.incidentId }, "[afterburner] data-health incident opened");
+    }
+  } catch (error) {
+    logger.warn({ err: error, issue }, "[afterburner] could not persist data-health incident");
+  }
+}
+
+async function sendAfterburnerPush(
+  delivery: AfterburnerNotificationDelivery,
+): Promise<AfterburnerPushOutcome> {
+  const response = await sendExpoPushRequest({
+    to: delivery.pushToken,
+    title: delivery.title,
+    body: delivery.body,
+    sound: "default",
+    priority: "high",
+    channelId: "afterburner-alerts",
+    collapseId: delivery.notificationId,
+    data: {
+      type: "afterburner-1",
+      notificationId: delivery.notificationId,
+      eventType: delivery.eventType,
+    },
+  });
+  const body = await response.json().catch(() => null);
+  return classifyAfterburnerPushTicket(response.ok, body, response.status);
+}
+
+async function checkAfterburnerReceipt(ticketId: string): Promise<AfterburnerReceiptOutcome> {
+  const response = await sendExpoPushReceiptRequest([ticketId]);
+  if (!response.ok) return { kind: "pending" };
+  const body = await response.json().catch(() => null) as any;
+  const receipt = body?.data?.[ticketId];
+  return classifyAfterburnerPushReceipt(receipt);
+}
+
+async function runAfterburnerNotificationCycle(): Promise<void> {
+  try {
+    const stats = await runAfterburnerNotificationDeliveryCycle(
+      new PostgresAfterburnerOutboxRepository(pool),
+      sendAfterburnerPush,
+      checkAfterburnerReceipt,
+    );
+    if (stats.claimed || stats.delivered || stats.retried || stats.failed || stats.uncertain || stats.suppressed) {
+      logger.info({ ...stats }, "[afterburner] notification outbox cycle processed");
+    }
+  } catch (error) {
+    logger.warn({ err: error }, "[afterburner] notification outbox cycle failed; pending items remain stored");
   }
 }
 
@@ -506,6 +614,7 @@ async function main(): Promise<void> {
     await runEventArenaCleanupIfDue();
     await runAlertCheck();
     await runAfterburnerStrategyCycle();
+    await runAfterburnerNotificationCycle();
     await sleep(CHECK_INTERVAL_MS);
   }
 }

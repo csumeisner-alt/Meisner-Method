@@ -22,6 +22,8 @@ import type {
 import type {
   AfterburnerManualInitializationRequest,
   AfterburnerManualInitializationResponse,
+  AfterburnerNotificationPreferencesRequest,
+  AfterburnerNotificationPreferencesResponse,
   AnalysisError,
   AnalysisResult,
   AnalyzeStockRequest,
@@ -3970,6 +3972,78 @@ export const useInitializeAfterburnerV5ManualPosition = <TError = ErrorType<Anal
         TContext
       > => {
       return useMutation(getInitializeAfterburnerV5ManualPositionMutationOptions(options));
+    }
+
+export const getUpdateAfterburnerNotificationPreferencesUrl = () => {
+
+
+
+
+  return `/api/operation-fast-and-furious/notification-preferences`
+}
+
+/**
+ * Saves signal and data-health preferences for the anonymous app installation. Enabling push alerts also requires device notification permission and a registered push token.
+ * @summary Update PIN-protected AFTERBURNER notification preferences
+ */
+export const updateAfterburnerNotificationPreferences = async (afterburnerNotificationPreferencesRequest: AfterburnerNotificationPreferencesRequest, options?: RequestInit): Promise<AfterburnerNotificationPreferencesResponse> => {
+
+  return customFetch<AfterburnerNotificationPreferencesResponse>(getUpdateAfterburnerNotificationPreferencesUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(afterburnerNotificationPreferencesRequest)
+  }
+);}
+
+
+
+
+
+export const getUpdateAfterburnerNotificationPreferencesMutationOptions = <TError = ErrorType<AnalysisError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAfterburnerNotificationPreferences>>, TError,{data: BodyType<AfterburnerNotificationPreferencesRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAfterburnerNotificationPreferences>>, TError,{data: BodyType<AfterburnerNotificationPreferencesRequest>}, TContext> => {
+
+const mutationKey = ['updateAfterburnerNotificationPreferences'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAfterburnerNotificationPreferences>>, {data: BodyType<AfterburnerNotificationPreferencesRequest>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateAfterburnerNotificationPreferences(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAfterburnerNotificationPreferencesMutationResult = NonNullable<Awaited<ReturnType<typeof updateAfterburnerNotificationPreferences>>>
+    export type UpdateAfterburnerNotificationPreferencesMutationBody = BodyType<AfterburnerNotificationPreferencesRequest>
+    export type UpdateAfterburnerNotificationPreferencesMutationError = ErrorType<AnalysisError>
+
+    /**
+ * @summary Update PIN-protected AFTERBURNER notification preferences
+ */
+export const useUpdateAfterburnerNotificationPreferences = <TError = ErrorType<AnalysisError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAfterburnerNotificationPreferences>>, TError,{data: BodyType<AfterburnerNotificationPreferencesRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateAfterburnerNotificationPreferences>>,
+        TError,
+        {data: BodyType<AfterburnerNotificationPreferencesRequest>},
+        TContext
+      > => {
+      return useMutation(getUpdateAfterburnerNotificationPreferencesMutationOptions(options));
     }
 
 export const getGetMarketPulseUrl = () => {
