@@ -21,6 +21,13 @@ test("Operation Fast and Furious appears immediately below Achievements and open
   assert.match(layout, /<Stack\.Screen name="operation-fast-and-furious"/);
 });
 
+test("settings row uses the supplied artwork and removes the VOO/SPXL dashboard subtitle", () => {
+  assert.match(settings, /require\('\.\.\/assets\/images\/operation-fast-and-furious-icon\.png'\)/);
+  assert.match(settings, /style=\{styles\.operationImage\}/);
+  assert.match(settings, /PIN required/);
+  assert.doesNotMatch(settings, /VOO and SPXL dashboard/);
+});
+
 test("dashboard checks the PIN through the API and never stores or ships it in the mobile bundle", () => {
   assert.match(screen, /useGetOperationFastAndFuriousDashboard/);
   assert.match(screen, /fetchDashboard\(\{ data: \{ pin: pinValue \} \}\)/);

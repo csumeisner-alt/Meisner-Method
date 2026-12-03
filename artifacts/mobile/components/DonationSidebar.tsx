@@ -9,6 +9,7 @@ import {
   TextInput,
   ScrollView,
   Animated,
+  Image,
   useWindowDimensions,
   Linking,
   Platform,
@@ -912,17 +913,20 @@ export function DonationSidebar({
               }}
               activeOpacity={0.75}
               accessibilityRole="button"
-              accessibilityLabel="Operation Fast and Furious, enter PIN to view VOO and SPXL prices"
+              accessibilityLabel="Operation Fast and Furious, PIN required"
             >
-              <View style={[styles.operationIcon, { backgroundColor: colors.primary + '22' }]}>
-                <Feather name="zap" size={18} color={colors.primary} />
-              </View>
+              <Image
+                source={require('../assets/images/operation-fast-and-furious-icon.png')}
+                style={styles.operationImage}
+                resizeMode="cover"
+                accessible={false}
+              />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.notifTitle, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>
                   Operation Fast and Furious
                 </Text>
                 <Text style={[styles.notifSub, { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' }]}>
-                  PIN required · VOO and SPXL dashboard
+                  PIN required
                 </Text>
               </View>
               <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
@@ -1049,7 +1053,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
-  operationIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  operationImage: { width: 42, height: 42, borderRadius: 11 },
   notifTitle: { fontSize: 14 },
   notifSub: { fontSize: 12, marginTop: 2 },
   patriotToggle: {
