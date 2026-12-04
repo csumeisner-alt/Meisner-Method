@@ -571,6 +571,8 @@ export const GetEventArenaCashNotificationsHeader = zod.object({
 
 export const getEventArenaCashNotificationsResponseNotificationsItemAmountExclusiveMin = 0;
 
+export const getEventArenaCashNotificationsResponseSentTransfersItemAmountExclusiveMin = 0;
+
 
 
 export const GetEventArenaCashNotificationsResponse = zod.object({
@@ -581,6 +583,14 @@ export const GetEventArenaCashNotificationsResponse = zod.object({
   "amount": zod.number().gt(getEventArenaCashNotificationsResponseNotificationsItemAmountExclusiveMin),
   "createdAt": zod.coerce.date(),
   "readAt": zod.coerce.date().nullable()
+})),
+  "sentTransfers": zod.array(zod.object({
+  "id": zod.string(),
+  "eventId": zod.coerce.date(),
+  "recipientAlias": zod.string(),
+  "amount": zod.number().gt(getEventArenaCashNotificationsResponseSentTransfersItemAmountExclusiveMin),
+  "createdAt": zod.coerce.date(),
+  "readAt": zod.coerce.date().nullable().describe('Time the recipient opened the receipt; null if it has not been opened.')
 }))
 })
 

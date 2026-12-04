@@ -832,8 +832,20 @@ export type EventArenaCashNotificationsResponseNotificationsItem = {
   readAt: string | null;
 };
 
+export type EventArenaCashNotificationsResponseSentTransfersItem = {
+  id: string;
+  eventId: string;
+  recipientAlias: string;
+  /** @exclusiveMinimum 0 */
+  amount: number;
+  createdAt: string;
+  /** Time the recipient opened the receipt; null if it has not been opened. */
+  readAt: string | null;
+};
+
 export interface EventArenaCashNotificationsResponse {
   notifications: EventArenaCashNotificationsResponseNotificationsItem[];
+  sentTransfers: EventArenaCashNotificationsResponseSentTransfersItem[];
 }
 
 export interface CommodityRelationshipInstrument {

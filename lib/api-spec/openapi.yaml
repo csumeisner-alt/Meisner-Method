@@ -2684,7 +2684,7 @@ components:
             createdAt: { type: string, format: date-time }
     EventArenaCashNotificationsResponse:
       type: object
-      required: [notifications]
+      required: [notifications, sentTransfers]
       properties:
         notifications:
           type: array
@@ -2698,6 +2698,22 @@ components:
               amount: { type: number, exclusiveMinimum: 0 }
               createdAt: { type: string, format: date-time }
               readAt: { type: string, format: date-time, nullable: true }
+        sentTransfers:
+          type: array
+          items:
+            type: object
+            required: [id, eventId, recipientAlias, amount, createdAt, readAt]
+            properties:
+              id: { type: string }
+              eventId: { type: string, format: date }
+              recipientAlias: { type: string }
+              amount: { type: number, exclusiveMinimum: 0 }
+              createdAt: { type: string, format: date-time }
+              readAt:
+                type: string
+                format: date-time
+                nullable: true
+                description: Time the recipient opened the receipt; null if it has not been opened.
 
     CommodityRelationshipInstrument:
       type: object

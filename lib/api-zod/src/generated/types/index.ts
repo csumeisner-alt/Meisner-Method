@@ -146,6 +146,7 @@ export * from './etfSectorWeight';
 export * from './etfTrackingComparison';
 export * from './eventArenaCashNotificationsResponse';
 export * from './eventArenaCashNotificationsResponseNotificationsItem';
+export * from './eventArenaCashNotificationsResponseSentTransfersItem';
 export * from './eventArenaCashTransferRequest';
 export * from './eventArenaCashTransferResponse';
 export * from './eventArenaCashTransferResponseTransfer';

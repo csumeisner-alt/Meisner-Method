@@ -1574,7 +1574,9 @@ export function PaperChallengeLeaderboard({
                       : isLightningRound
                       ? 'Calculated from this round’s server-recorded trades and current quotes'
                       : detail.scoreSource === 'server'
-                        ? 'Revalued from the latest isolated event-account snapshot and current server quotes'
+                        ? detail.tradeCount === 0 && detail.holdings.length === 0
+                          ? 'Calculated from the event cash balance; no holdings to revalue'
+                          : 'Revalued from the latest isolated event-account snapshot and current server quotes'
                         : 'Last score submitted by this participant’s device'}
                   </Text>
                   {detailScoreIsStale && (

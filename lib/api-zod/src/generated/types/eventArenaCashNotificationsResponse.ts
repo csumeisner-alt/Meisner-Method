@@ -6,7 +6,9 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EventArenaCashNotificationsResponseNotificationsItem } from './eventArenaCashNotificationsResponseNotificationsItem';
+import type { EventArenaCashNotificationsResponseSentTransfersItem } from './eventArenaCashNotificationsResponseSentTransfersItem';
 
 export interface EventArenaCashNotificationsResponse {
   notifications: EventArenaCashNotificationsResponseNotificationsItem[];
+  sentTransfers: EventArenaCashNotificationsResponseSentTransfersItem[];
 }

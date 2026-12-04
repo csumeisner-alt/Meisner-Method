@@ -282,12 +282,12 @@ async function ensureEventArenaTables(pool: InstanceType<typeof Pool>) {
 
 function createTransferDatabase(additionalEventIds: string[] = []) {
   const participants = [
-    { eventId, installationId, participantToken: "sender-participant-token-1", alias: "MarketFox", cashBalance: 1_000, active: true },
-    { eventId, installationId: "recipient-installation-123", participantToken: "recipient-participant-token-1", alias: "BlueWhale", cashBalance: 500, active: true },
-    { eventId: "2026-11-30", installationId: "recipient-installation-123", participantToken: "other-event-token-123456", alias: "BlueWhale", cashBalance: 700, active: true },
+    { eventId, installationId, participantToken: "sender-participant-token-1", alias: "MarketFox", startEquity: 1_000, equity: 1_000, returnPercent: 0, cashBalance: 1_000, tradeCount: 0, holdings: [], valuationSnapshot: null, active: true },
+    { eventId, installationId: "recipient-installation-123", participantToken: "recipient-participant-token-1", alias: "BlueWhale", startEquity: 500, equity: 500, returnPercent: 0, cashBalance: 500, tradeCount: 0, holdings: [], valuationSnapshot: null, active: true },
+    { eventId: "2026-11-30", installationId: "recipient-installation-123", participantToken: "other-event-token-123456", alias: "BlueWhale", startEquity: 700, equity: 700, returnPercent: 0, cashBalance: 700, tradeCount: 0, holdings: [], valuationSnapshot: null, active: true },
     ...additionalEventIds.flatMap((id) => [
-      { eventId: id, installationId, participantToken: `sender-${id}-participant-token`, alias: "MarketFox", cashBalance: 1_000, active: true },
-      { eventId: id, installationId: "recipient-installation-123", participantToken: `recipient-${id}-participant-token`, alias: "BlueWhale", cashBalance: 500, active: true },
+      { eventId: id, installationId, participantToken: `sender-${id}-participant-token`, alias: "MarketFox", startEquity: 1_000, equity: 1_000, returnPercent: 0, cashBalance: 1_000, tradeCount: 0, holdings: [], valuationSnapshot: null, active: true },
+      { eventId: id, installationId: "recipient-installation-123", participantToken: `recipient-${id}-participant-token`, alias: "BlueWhale", startEquity: 500, equity: 500, returnPercent: 0, cashBalance: 500, tradeCount: 0, holdings: [], valuationSnapshot: null, active: true },
     ]),
   ];
   const transfers: any[] = [];
@@ -345,9 +345,22 @@ function createTransferDatabase(additionalEventIds: string[] = []) {
     if (sql.includes("SET cash_balance=cash_balance-$3") || sql.includes("SET cash_balance=cash_balance+$3")) {
       const participant = participants.find((item) => item.eventId === values?.[0]
         && item.installationId === values?.[1]);
-      if (participant) participant.cashBalance += sql.includes("cash_balance-$3")
-        ? -Number(values?.[2])
-        : Number(values?.[2]);
+      if (participant) {
+        const delta = sql.includes("cash_balance-$3") ? -Number(values?.[2]) : Number(values?.[2]);
+        assert.match(sql, /valuation_snapshot IS NULL/);
+        assert.match(sql, /trade_count=0/);
+        assert.match(sql, /holdings='\[\]'::jsonb/);
+        const cashOnly = participant.valuationSnapshot == null
+          && participant.tradeCount === 0
+          && participant.holdings.length === 0
+          && participant.startEquity > 0
+          && participant.equity === participant.cashBalance;
+        participant.cashBalance += delta;
+        if (cashOnly) {
+          participant.equity += delta;
+          participant.returnPercent = ((participant.equity - participant.startEquity) / participant.startEquity) * 100;
+        }
+      }
       return { rows: [] };
     }
     if (sql.startsWith("UPDATE event_arena_cash_transfers SET read_at")) {
@@ -375,6 +388,7 @@ function createTransferDatabase(additionalEventIds: string[] = []) {
           recipient_alias: row.recipientAlias,
           amount: row.amount,
           created_at: row.createdAt,
+          read_at: row.readAt,
         })),
       };
     }
@@ -1002,6 +1016,32 @@ test("cash transfers are event scoped and an idempotent retry never moves cash t
     assert.equal(db.participants[0].cashBalance, 750);
     assert.equal(db.participants[1].cashBalance, 750);
     assert.equal(db.participants[2].cashBalance, 700);
+    assert.equal(db.participants[0].equity, 750);
+    assert.equal(db.participants[0].returnPercent, -25);
+    assert.equal(db.participants[1].equity, 750);
+    assert.equal(db.participants[1].returnPercent, 50);
+  });
+});
+
+test("cash transfers keep scores with holdings unchanged", async () => {
+  const db = createTransferDatabase();
+  Object.assign(db.participants[0], {
+    equity: 1_200,
+    returnPercent: 20,
+    tradeCount: 1,
+    holdings: [{ symbol: "AAPL", marketValue: 200 }],
+    valuationSnapshot: { positions: [{ symbol: "AAPL", shares: 2 }] },
+  });
+  await withApi(db.query, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/event-arena/${eventId}/transfers`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(transferRequest()),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(db.participants[0].cashBalance, 750);
+    assert.equal(db.participants[0].equity, 1_200);
+    assert.equal(db.participants[0].returnPercent, 20);
   });
 });
 
@@ -1123,6 +1163,19 @@ test(
           Object.fromEntries(balances.map((row: any) => [row.installation_id, Number(row.cash_balance)])),
           { [senderInstallationId]: 750, [recipientInstallationId]: 750 },
         );
+        const { rows: recipientScore } = await pool.query(
+          `SELECT equity,return_percent FROM event_arena_leaderboard_entries
+           WHERE event_id=$1 AND installation_id=$2`,
+          [eventId, recipientInstallationId],
+        );
+        assert.deepEqual(
+          {
+            equity: Number(recipientScore[0]?.equity),
+            returnPercent: Number(recipientScore[0]?.return_percent),
+          },
+          { equity: 750, returnPercent: 50 },
+          "a cash-only recipient's score should match the credited balance",
+        );
       });
     } finally {
       try {
@@ -1226,6 +1279,7 @@ test("cash inbox returns only incoming transfers for its event and opening marks
       recipientAlias: "BlueWhale",
       amount: 250,
       createdAt: "2026-11-18T17:00:00.000Z",
+      readAt: "2026-11-18T18:00:00.000Z",
     }]);
     assert.equal(JSON.stringify(senderHistory).includes(installationId), false);
     assert.equal(JSON.stringify(senderHistory).includes("recipient-installation-123"), false);
@@ -1302,6 +1356,7 @@ test("retained completed cash history stays private after leaderboard opt-out", 
       recipientAlias: "BlueWhale",
       amount: 125,
       createdAt: "2026-11-19T15:00:00.000Z",
+      readAt: null,
     }]);
 
     const recipientResponse = await fetch(pastEventUrl, {
@@ -3239,16 +3294,28 @@ test("regular leaderboards revalue every participant from private event snapshot
   assert.equal(alphaFallback.updatedAt, "2026-11-18T16:00:00.000Z");
 });
 
-test("cash-only legacy registrations stay current without an owner upload, but missing held positions never become live", async () => {
+test("cash-only legacy registrations stay current after transfers, but missing held positions never become live", async () => {
   const updatedAt = new Date("2026-11-18T14:00:00.000Z");
   const rows = [
     {
       installation_id: "cash-only-participant-1234",
       participant_token: "cash-only-public-token-1234",
       alias: "Cash only",
+      start_equity: 250_000,
+      equity: 250_000,
+      cash_balance: 251_001,
+      trade_count: 0,
+      holdings: [],
+      valuation_snapshot: null,
+      updated_at: updatedAt,
+    },
+    {
+      installation_id: "unmatched-cash-participant-1234",
+      participant_token: "unmatched-cash-public-token-1234",
+      alias: "Unmatched cash",
       start_equity: 100_000,
       equity: 100_000,
-      cash_balance: 100_000,
+      cash_balance: 100_500,
       trade_count: 0,
       holdings: [],
       valuation_snapshot: null,
@@ -3267,17 +3334,38 @@ test("cash-only legacy registrations stay current without an owner upload, but m
       updated_at: updatedAt,
     },
   ];
-  await withApi(async (sql) => ({
-    rows: sql.includes("FROM event_arena_leaderboard_entries") ? rows : [],
-  }), async (baseUrl) => {
+  let transferDeltaValues: unknown[] = [];
+  await withApi(async (sql, values) => {
+    if (sql.includes("FROM event_arena_leaderboard_entries")) return { rows };
+    if (sql.includes("FROM event_arena_cash_transfers")) {
+      transferDeltaValues = values ?? [];
+      return {
+        rows: [{
+          participant_installation_id: "cash-only-participant-1234",
+          net_amount: 1_001,
+        }],
+      };
+    }
+    return { rows: [] };
+  }, async (baseUrl) => {
     const response = await fetch(`${baseUrl}/event-arena/${eventId}/leaderboard`);
     assert.equal(response.status, 200);
+    assert.deepEqual(transferDeltaValues, [
+      eventId,
+      ["cash-only-participant-1234", "unmatched-cash-participant-1234"],
+      EVENT_ARENA_RETENTION_DAYS,
+    ]);
     assert.equal(response.headers.get("cache-control"), "no-store");
     const body = await response.json() as any;
     const cash = body.entries.find((entry: any) => entry.alias === "Cash only");
     assert.equal(cash.scoreSource, "server");
-    assert.equal(cash.equity, 100_000);
+    assert.equal(cash.equity, 251_001);
+    assert.equal(cash.returnPercent, 0.4004);
     assert.equal(cash.updatedAt, "2026-11-18T17:00:00.000Z");
+    const unmatched = body.entries.find((entry: any) => entry.alias === "Unmatched cash");
+    assert.equal(unmatched.scoreSource, "participant");
+    assert.equal(unmatched.equity, 100_000);
+    assert.equal(unmatched.updatedAt, updatedAt.toISOString());
     const missing = body.entries.find((entry: any) => entry.alias === "Missing positions");
     assert.equal(missing.scoreSource, "participant");
     assert.equal(missing.updatedAt, updatedAt.toISOString());

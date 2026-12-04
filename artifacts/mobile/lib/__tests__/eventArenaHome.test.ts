@@ -294,6 +294,9 @@ test('Event Arena is a dedicated destination with separate competition sections'
   assert.match(screen, /embedded/);
   assert.match(leaderboard, /testID="edit-paper-event-leaderboard-alias"/);
   assert.match(leaderboard, /testID="save-paper-event-leaderboard-alias"/);
+  assert.match(screen, /Credited · receipt not opened yet/);
+  assert.match(screen, /Credited · opened/);
+  assert.match(leaderboard, /Calculated from the event cash balance; no holdings to revalue/);
   assert.match(screen, /router\.navigate\('\/paper'\)/);
   assert.match(overview, /points=\{chartPoints\}/);
   assert.match(overview, /chartPoints\.length < 2/);

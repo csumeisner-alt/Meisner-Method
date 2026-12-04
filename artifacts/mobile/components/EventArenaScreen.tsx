@@ -130,6 +130,7 @@ type EventCashSentTransfer = {
   recipientAlias: string;
   amount: number;
   createdAt: string;
+  readAt: string | null;
 };
 type SavedEventConfiguration = PaperChallengeConfiguration & {
   eventId: string;
@@ -596,7 +597,7 @@ function EventArenaScreenContent() {
       if (!response.ok) throw new Error('Cash notifications could not be loaded.');
       const result = await response.json() as {
         notifications?: EventCashNotification[];
-        sentTransfers?: EventCashSentTransfer[];
+        sentTransfers?: Array<Omit<EventCashSentTransfer, 'readAt'> & { readAt?: string | null }>;
       };
       const notifications = Array.isArray(result.notifications)
         ? result.notifications.filter((item) =>
@@ -616,7 +617,7 @@ function EventArenaScreenContent() {
           && typeof item.recipientAlias === 'string'
           && Number.isFinite(item.amount)
           && typeof item.createdAt === 'string',
-        )
+        ).map((item) => ({ ...item, readAt: typeof item.readAt === 'string' ? item.readAt : null }))
         : [];
       let accountChanged = false;
       if (isCurrentEvent && currentEnrollment) {
@@ -1708,6 +1709,22 @@ function EventArenaScreenContent() {
                       <Text style={{ color: colors.foreground, fontFamily: 'Inter_700Bold', fontSize: 13 }}>You sent cash to {transfer.recipientAlias}</Text>
                       <Text style={{ color: colors.mutedForeground, fontFamily: 'Inter_400Regular', fontSize: 10, marginTop: 3 }}>
                         Event {transfer.eventId} · {new Date(transfer.createdAt).toLocaleString()}
+                      </Text>
+                      <Text
+                        testID={`event-arena-cash-sent-status-${transfer.id}`}
+                        accessibilityLabel={transfer.readAt
+                          ? `Credited; recipient opened the receipt ${new Date(transfer.readAt).toLocaleString()}`
+                          : 'Credited; recipient has not opened the receipt yet'}
+                        style={{
+                          color: transfer.readAt ? '#63E6BE' : colors.mutedForeground,
+                          fontFamily: 'Inter_600SemiBold',
+                          fontSize: 10,
+                          marginTop: 4,
+                        }}
+                      >
+                        {transfer.readAt
+                          ? `Credited · opened ${new Date(transfer.readAt).toLocaleString()}`
+                          : 'Credited · receipt not opened yet'}
                       </Text>
                     </View>
                     <Text style={{ color: colors.primary, fontFamily: 'Inter_700Bold', fontSize: 13 }}>{money(transfer.amount)}</Text>

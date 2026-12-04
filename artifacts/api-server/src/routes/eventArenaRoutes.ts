@@ -1697,11 +1697,56 @@ export function createEventArenaRouter(
         : rows.map((row: any) => ({ ...row, score_source: "participant" }));
       if (configuration.eventType !== "lightning-round" && now() < expectedWindow.endAtMs) {
         const snapshotsByInstallation = new Map<string, EventArenaValuationSnapshot>();
+        const legacyCashOnlyCandidates = rows.filter((row: any) =>
+          row.valuation_snapshot == null
+          && row.trade_count != null
+          && Number(row.trade_count) === 0
+          && Array.isArray(row.holdings)
+          && row.holdings.length === 0
+          && Number.isFinite(Number(row.cash_balance))
+          && Number(row.cash_balance) >= 0
+          && Number.isFinite(Number(row.equity))
+          && Number(row.equity) !== Number(row.cash_balance),
+        );
+        const netTransfersByInstallation = new Map<string, number>();
+        if (legacyCashOnlyCandidates.length > 0) {
+          const candidateInstallationIds = legacyCashOnlyCandidates.map((row: any) =>
+            String(row.installation_id),
+          );
+          const { rows: transferDeltas } = await db.query(
+            `SELECT participant_installation_id,
+                    SUM(amount_delta)::double precision AS net_amount
+             FROM (
+               SELECT recipient_installation_id AS participant_installation_id,
+                      amount AS amount_delta
+               FROM event_arena_cash_transfers
+               WHERE event_id=$1
+                 AND recipient_installation_id=ANY($2::text[])
+                 AND event_end_at > NOW() - ($3 * INTERVAL '1 day')
+               UNION ALL
+               SELECT sender_installation_id AS participant_installation_id,
+                      -amount AS amount_delta
+               FROM event_arena_cash_transfers
+               WHERE event_id=$1
+                 AND sender_installation_id=ANY($2::text[])
+                 AND event_end_at > NOW() - ($3 * INTERVAL '1 day')
+             ) AS transfer_deltas
+             GROUP BY participant_installation_id`,
+            [req.params.eventId, candidateInstallationIds, EVENT_ARENA_RETENTION_DAYS],
+          );
+          for (const transferDelta of transferDeltas) {
+            netTransfersByInstallation.set(
+              String(transferDelta.participant_installation_id),
+              Number(transferDelta.net_amount),
+            );
+          }
+        }
         for (const row of rows) {
           const snapshot = parseEventArenaValuationSnapshot(row.valuation_snapshot);
           if (snapshot) snapshotsByInstallation.set(String(row.installation_id), snapshot);
-          // Older pre-start registrations omitted a snapshot. Only a fully
-          // cash-backed, zero-trade entry can safely be valued without one.
+          // Older cash-only registrations may predate transfer-aware equity
+          // updates. Accept them only when the transfer ledger explains the
+          // complete difference between reported equity and current cash.
           else if (
             row.valuation_snapshot == null
             && row.trade_count != null
@@ -1710,7 +1755,14 @@ export function createEventArenaRouter(
             && row.holdings.length === 0
             && Number.isFinite(Number(row.cash_balance))
             && Number(row.cash_balance) >= 0
-            && Number(row.equity) === Number(row.cash_balance)
+            && (
+              Number(row.equity) === Number(row.cash_balance)
+              || Math.abs(
+                Number(row.equity)
+                + (netTransfersByInstallation.get(String(row.installation_id)) ?? 0)
+                - Number(row.cash_balance),
+              ) <= 1e-7
+            )
           ) {
             snapshotsByInstallation.set(String(row.installation_id), {
               unsettledCash: 0,
@@ -2274,6 +2326,11 @@ export function createEventArenaRouter(
       res.status(409).json({ error: MOUNTAIN_CHAMPIONSHIP_TRANSFER_LOCK_MESSAGE });
       return;
     }
+    const cashOnlyReconciliation = `valuation_snapshot IS NULL
+             AND trade_count=0
+             AND holdings='[]'::jsonb
+             AND start_equity > 0
+             AND equity=cash_balance`;
     try {
       await purgeExpiredEventArenaEntries(db);
       const result = await withTransaction(db, async (client) => {
@@ -2335,12 +2392,22 @@ export function createEventArenaRouter(
             recipientResult.rows[0].alias, amount, expectedWindow.startAtMs, expectedWindow.endAtMs],
         );
         await client.query(
-          `UPDATE event_arena_leaderboard_entries SET cash_balance=cash_balance-$3
+          `UPDATE event_arena_leaderboard_entries
+           SET cash_balance=cash_balance-$3,
+               equity=CASE WHEN ${cashOnlyReconciliation} THEN equity-$3 ELSE equity END,
+               return_percent=CASE WHEN ${cashOnlyReconciliation}
+                 THEN ((equity-$3-start_equity)/start_equity)*100
+                 ELSE return_percent END
            WHERE event_id=$1 AND installation_id=$2`,
           [eventId, senderInstallationId, amount],
         );
         await client.query(
-          `UPDATE event_arena_leaderboard_entries SET cash_balance=cash_balance+$3
+          `UPDATE event_arena_leaderboard_entries
+           SET cash_balance=cash_balance+$3,
+               equity=CASE WHEN ${cashOnlyReconciliation} THEN equity+$3 ELSE equity END,
+               return_percent=CASE WHEN ${cashOnlyReconciliation}
+                 THEN ((equity+$3-start_equity)/start_equity)*100
+                 ELSE return_percent END
            WHERE event_id=$1 AND installation_id=$2`,
           [eventId, recipientResult.rows[0].installation_id, amount],
         );
@@ -2434,7 +2501,7 @@ export function createEventArenaRouter(
         [req.params.eventId, installationId, EVENT_ARENA_RETENTION_DAYS],
       );
       const sent = await db.query(
-        `SELECT transfer_ref, recipient_alias, amount, created_at
+        `SELECT transfer_ref, recipient_alias, amount, created_at, read_at
          FROM event_arena_cash_transfers
          WHERE event_id=$1 AND sender_installation_id=$2
            AND event_end_at > NOW() - ($3 * INTERVAL '1 day')
@@ -2456,6 +2523,7 @@ export function createEventArenaRouter(
           recipientAlias: row.recipient_alias,
           amount: Number(row.amount),
           createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+          readAt: row.read_at instanceof Date ? row.read_at.toISOString() : row.read_at ?? null,
         })),
       });
     } catch {
