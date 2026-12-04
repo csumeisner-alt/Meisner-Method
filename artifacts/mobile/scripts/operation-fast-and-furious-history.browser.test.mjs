@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, resolve, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -10,7 +9,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 import { build } from "esbuild";
 
-const execFileAsync = promisify(execFile);
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const mobileDir = resolve(scriptDir, "..");
 const fixtureDir = join(scriptDir, "operation-fast-and-furious-history");
@@ -21,6 +19,122 @@ function browserExecutable() {
   if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
   if (existsSync("/repl/tools/bin/chromium")) return "/repl/tools/bin/chromium";
   return "chromium";
+}
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitForDevToolsPort(profileDir, chrome) {
+  const portFile = join(profileDir, "DevToolsActivePort");
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (chrome.exitCode !== null) throw new Error("Chromium exited before its debugging port was ready.");
+    try {
+      const [port] = (await readFile(portFile, "utf8")).split("\n");
+      if (port) return port;
+    } catch {
+      // Chromium writes this file after the remote debugging listener starts.
+    }
+    await pause(50);
+  }
+  throw new Error("Timed out waiting for Chromium's debugging port.");
+}
+
+async function runBrowserFixture(bundle, { width, height }) {
+  const html = `<!doctype html>
+    <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+    <body style="margin:0"><div id="root"></div><script>${bundle}</script></body></html>`;
+  const fixtureTempDir = await mkdtemp(join(tmpdir(), "signal-history-browser-"));
+  const profileDir = join(fixtureTempDir, "profile");
+  const htmlPath = join(fixtureTempDir, "fixture.html");
+  await writeFile(htmlPath, html);
+
+  const chrome = spawn(browserExecutable(), [
+    "--headless",
+    "--no-sandbox",
+    "--disable-gpu",
+    "--disable-dev-shm-usage",
+    "--allow-file-access-from-files",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--remote-debugging-port=0",
+    `--user-data-dir=${profileDir}`,
+    "about:blank",
+  ], { stdio: ["ignore", "ignore", "pipe"] });
+  let stderr = "";
+  chrome.stderr.setEncoding("utf8");
+  chrome.stderr.on("data", (chunk) => { stderr += chunk; });
+
+  let socket;
+  try {
+    const port = await waitForDevToolsPort(profileDir, chrome);
+    const targetResponse = await fetch(
+      `http://127.0.0.1:${port}/json/new?about:blank`,
+      { method: "PUT" },
+    );
+    if (!targetResponse.ok) {
+      throw new Error(`Could not create a Chromium page: ${await targetResponse.text()}`);
+    }
+    const target = await targetResponse.json();
+    socket = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      socket.addEventListener("open", resolve, { once: true });
+      socket.addEventListener("error", reject, { once: true });
+    });
+
+    let nextId = 0;
+    const pending = new Map();
+    socket.addEventListener("message", (event) => {
+      const message = JSON.parse(event.data);
+      const request = pending.get(message.id);
+      if (!request) return;
+      pending.delete(message.id);
+      if (message.error) request.reject(new Error(message.error.message));
+      else request.resolve(message.result);
+    });
+    const command = (method, params = {}) => new Promise((resolve, reject) => {
+      const id = ++nextId;
+      pending.set(id, { resolve, reject });
+      socket.send(JSON.stringify({ id, method, params }));
+    });
+
+    await command("Page.enable");
+    await command("Runtime.enable");
+    await command("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: true,
+    });
+    await command("Page.navigate", { url: pathToFileURL(htmlPath).href });
+
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const evaluation = await command("Runtime.evaluate", {
+        expression: `document.querySelector("#signal-history-test-error")?.textContent
+          || document.querySelector("#signal-history-test-results")?.textContent
+          || null`,
+        returnByValue: true,
+      });
+      const output = evaluation.result?.value;
+      if (output) {
+        const error = await command("Runtime.evaluate", {
+          expression: 'document.querySelector("#signal-history-test-error")?.textContent ?? null',
+          returnByValue: true,
+        });
+        assert.equal(error.result?.value, null, error.result?.value);
+        return JSON.parse(output);
+      }
+      await pause(50);
+    }
+    throw new Error(`Timed out waiting for browser test results. ${stderr}`);
+  } finally {
+    socket?.close();
+    if (chrome.exitCode === null) {
+      await new Promise((resolve) => {
+        chrome.once("exit", resolve);
+        chrome.kill("SIGTERM");
+      });
+    }
+    await rm(fixtureTempDir, { recursive: true, force: true });
+  }
 }
 
 async function buildFixture() {
@@ -53,35 +167,9 @@ async function buildFixture() {
   return result.outputFiles[0].text;
 }
 
-test("signal history filters years and restores newest-first records with recent-five controls", async () => {
+test("signal history works with many year filters on a narrow phone viewport", async () => {
   const bundle = await buildFixture();
-  const html = `<!doctype html>
-    <html><head><meta charset="utf-8"></head>
-    <body style="margin:0"><div id="root"></div><script>${bundle}</script></body></html>`;
-  const fixtureTempDir = await mkdtemp(join(tmpdir(), "signal-history-browser-"));
-  const htmlPath = join(fixtureTempDir, "fixture.html");
-  await writeFile(htmlPath, html);
-  const url = pathToFileURL(htmlPath).href;
-  let stdout;
-  try {
-    ({ stdout } = await execFileAsync(browserExecutable(), [
-      "--headless",
-      "--no-sandbox",
-      "--disable-gpu",
-      "--disable-dev-shm-usage",
-      "--allow-file-access-from-files",
-      "--virtual-time-budget=2500",
-      "--dump-dom",
-      url,
-    ], { maxBuffer: 8 * 1024 * 1024 }));
-  } finally {
-    await rm(fixtureTempDir, { recursive: true, force: true });
-  }
-  const error = stdout.match(/<pre id="signal-history-test-error">([\s\S]*?)<\/pre>/);
-  assert.equal(error, null, error?.[1]);
-  const resultMatch = stdout.match(/<pre id="signal-history-test-results">([\s\S]*?)<\/pre>/);
-  assert.ok(resultMatch, `Expected browser interaction results in Chromium output.\n${stdout}`);
-  const result = JSON.parse(resultMatch[1]);
+  const result = await runBrowserFixture(bundle, { width: 320, height: 820 });
 
   assert.deepEqual(result.year2025Preview, [
     "afterburner1-signal-1",
@@ -147,4 +235,34 @@ test("signal history filters years and restores newest-first records with recent
     "afterburner1-signal-5",
     "afterburner1-signal-6",
   ]);
+  assert.ok(result.narrowHistory.viewportWidth <= 320);
+  assert.ok(result.narrowHistory.scrollsHorizontally);
+  assert.ok(result.narrowHistory.scrollWidth > result.narrowHistory.scrollClientWidth);
+  assert.ok(result.narrowHistory.allYearsVisible);
+  assert.ok(result.narrowHistory.allYearsSelected);
+  assert.ok(result.narrowHistory.allYearsSelectedAfterPress);
+  assert.ok(result.narrowHistory.lastYearVisibleBeforePress);
+  assert.ok(result.narrowHistory.lastYearSelectedAfterPress);
+  assert.deepEqual(result.narrowHistory.narrowYearPreview, [
+    "afterburner1-signal-130",
+    "afterburner1-signal-131",
+    "afterburner1-signal-132",
+    "afterburner1-signal-133",
+    "afterburner1-signal-134",
+  ]);
+  assert.equal(result.narrowHistory.narrowYearShowAllLabel, "SHOW ALL 6 SIGNALS");
+  assert.deepEqual(result.narrowHistory.narrowYearExpanded, [
+    "afterburner1-signal-130",
+    "afterburner1-signal-131",
+    "afterburner1-signal-132",
+    "afterburner1-signal-133",
+    "afterburner1-signal-134",
+    "afterburner1-signal-135",
+  ]);
+  assert.deepEqual(
+    result.narrowHistory.narrowYearRecentFive,
+    result.narrowHistory.narrowYearPreview,
+  );
+  assert.ok(result.narrowHistory.signalCardsFitViewport);
+  assert.ok(result.narrowHistory.pageFitsViewport);
 });

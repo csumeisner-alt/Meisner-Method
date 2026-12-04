@@ -82,6 +82,15 @@ tap behavior, and keep a short settling interval when validating a distinct tap
 after a completed swipe. Do not change application responder ownership merely to
 compensate for zero-duration test input.
 
+## Narrow Chromium fixtures need device emulation
+Headless Chromium in this workspace clamps `--window-size` to a 500-pixel
+minimum, so that flag alone does not create a true narrow-phone viewport.
+**Why:** browser checks that only use the command-line size can pass without
+exercising the actual compact layout.
+**How to apply:** set a viewport meta tag, then use CDP
+`Emulation.setDeviceMetricsOverride` with `mobile: true` before navigating to the
+fixture; assert `window.innerWidth` so the test confirms the intended width.
+
 After a fixture changes React state and immediately targets a newly rendered
 control, poll for that control before clicking it. A second evaluate call is not
 a render-completion barrier.

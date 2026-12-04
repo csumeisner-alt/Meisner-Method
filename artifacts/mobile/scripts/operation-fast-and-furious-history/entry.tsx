@@ -62,6 +62,18 @@ function Fixture() {
       >
         Remove 2024 signals
       </button>
+      <button
+        data-testid="add-older-history"
+        onClick={() => setSignals((current) => [
+          ...current,
+          ...Array.from({ length: 36 }, (_, index) => makeSignal(
+            `${2023 - Math.floor(index / 6)}-06-${String(index % 6 + 1).padStart(2, '0')}`,
+            100 + index,
+          )),
+        ])}
+      >
+        Add older history
+      </button>
       <AfterburnerSignalHistory
         signals={signals}
         colors={colors}
@@ -152,6 +164,71 @@ void (async () => {
   click('afterburner1-history-toggle');
   await pause();
   const recoveredAllYears = visibleSignalIds();
+
+  click('add-older-history');
+  await pause();
+  const yearFilterScroller = document.querySelector<HTMLElement>(
+    '[data-testid="afterburner1-history-year-filters"]',
+  );
+  const allYearsChip = document.querySelector<HTMLElement>(
+    '[data-testid="afterburner1-history-year-all"]',
+  );
+  const lastYearChip = document.querySelector<HTMLElement>(
+    '[data-testid="afterburner1-history-year-2018"]',
+  );
+  if (!yearFilterScroller || !allYearsChip || !lastYearChip) {
+    throw new Error('Expected the narrow-screen fixture to render its first and last year chips.');
+  }
+  const isChipSelected = (chip: HTMLElement) =>
+    window.getComputedStyle(chip).backgroundColor === 'rgb(214, 173, 84)';
+  const isChipFullyVisible = (chip: HTMLElement) => {
+    const chipBounds = chip.getBoundingClientRect();
+    const scrollerBounds = yearFilterScroller.getBoundingClientRect();
+    return chipBounds.left >= scrollerBounds.left && chipBounds.right <= scrollerBounds.right;
+  };
+  const initialYearFilterMetrics = {
+    viewportWidth: window.innerWidth,
+    scrollClientWidth: yearFilterScroller.clientWidth,
+    scrollWidth: yearFilterScroller.scrollWidth,
+    allYearsVisible: isChipFullyVisible(allYearsChip),
+    allYearsSelected: isChipSelected(allYearsChip),
+  };
+  click('afterburner1-history-year-all');
+  await pause();
+  const allYearsSelectedAfterPress = isChipSelected(allYearsChip);
+
+  yearFilterScroller.scrollLeft = yearFilterScroller.scrollWidth;
+  await pause();
+  const lastYearVisibleBeforePress = isChipFullyVisible(lastYearChip);
+  click('afterburner1-history-year-2018');
+  await pause();
+  const narrowYearPreview = visibleSignalIds();
+  const narrowYearShowAllLabel = document.querySelector<HTMLElement>(
+    '[data-testid="afterburner1-history-toggle"]',
+  )?.textContent ?? null;
+  const lastYearSelectedAfterPress = isChipSelected(lastYearChip);
+  const signalCardsFitViewport = Array.from(
+    document.querySelectorAll<HTMLElement>('[data-testid^="afterburner1-signal-"]'),
+  ).every((card) => card.scrollWidth <= card.clientWidth && card.getBoundingClientRect().right <= window.innerWidth);
+  click('afterburner1-history-toggle');
+  await pause();
+  const narrowYearExpanded = visibleSignalIds();
+  click('afterburner1-history-toggle');
+  await pause();
+  const narrowYearRecentFive = visibleSignalIds();
+  const narrowHistory = {
+    ...initialYearFilterMetrics,
+    scrollsHorizontally: yearFilterScroller.scrollWidth > yearFilterScroller.clientWidth,
+    allYearsSelectedAfterPress,
+    lastYearVisibleBeforePress,
+    lastYearSelectedAfterPress,
+    narrowYearPreview,
+    narrowYearShowAllLabel,
+    narrowYearExpanded,
+    narrowYearRecentFive,
+    signalCardsFitViewport,
+    pageFitsViewport: document.documentElement.scrollWidth <= window.innerWidth,
+  };
   const result = {
     year2025Preview,
     year2025ShowAllLabel,
@@ -166,6 +243,7 @@ void (async () => {
     refreshed2025Signals,
     removedYearFallback,
     recoveredAllYears,
+    narrowHistory,
   };
   const output = document.createElement('pre');
   output.id = 'signal-history-test-results';
