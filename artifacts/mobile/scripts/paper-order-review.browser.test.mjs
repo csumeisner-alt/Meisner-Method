@@ -526,6 +526,12 @@ test("quote refresh and trade-side hierarchy stay clear on narrow layouts", asyn
     assert.equal(refreshing.label, "Refreshing provider quote");
     assert.equal(refreshing.hasSpinner, true, "refreshing should show a visible loading indicator");
     assert.ok(refreshing.disabled === "true" || refreshing.disabled === "");
+    assert.equal(
+      await browser.evaluate("window.__paperOrderQuoteRefresh.started"),
+      true,
+      "the loading state should remain visible until the mock provider responds.",
+    );
+    await browser.evaluate("window.__paperOrderQuoteRefresh.resolve?.()");
     await waitFor(browser,
       `document.querySelector(${JSON.stringify(selector("paper-order-refresh-quote"))})?.getAttribute("aria-label") === "Refresh provider quote"`,
       "The quote refresh button should return to its idle state.");

@@ -14,3 +14,9 @@ Standalone esbuild browser fixtures need Expo-style resolution when they import 
 **Why:** Expo packages can ship JSX in JavaScript, while React Native Web animation cleanup assumes the `global` alias Metro normally supplies. A missing alias can blank a fixture only after an interaction even when the real Expo preview works.
 
 **How to apply:** reproduce Metro's browser resolution in the fixture rather than changing production rendering to accommodate an incomplete test bundler.
+
+For transient loading and retry states in browser fixtures, hold the mocked promise or timer and release it explicitly instead of relying on short real-time sleeps.
+
+**Why:** parallel browser tests can delay the harness past a nominal 80–300 ms observation window, making a correctly rendered loading state or delayed retry appear flaky.
+
+**How to apply:** assert the visible state while the operation is deliberately pending, then resolve it; for retry behavior, capture the scheduled delay and trigger the callback under test control.

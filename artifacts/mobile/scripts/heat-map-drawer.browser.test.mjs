@@ -1812,6 +1812,20 @@ test("heat-map drawer interaction, late responses, and narrow-phone layout rende
     })()`);
     const scheduledOpen = simulatedNowMs / 1000 + 0.3;
     const refetchCountBeforeOpen = await browser.evaluate("window.__heatMapBrowserTest.refetches.length");
+    await browser.evaluate(`(() => {
+      window.__heatMapOriginalSetTimeout = window.setTimeout;
+      window.__heatMapOriginalClearTimeout = window.clearTimeout;
+      window.__heatMapHeldScheduledRetry = null;
+      window.__holdHeatMapScheduledRetry = true;
+      window.setTimeout = function(callback, delay, ...args) {
+        if (window.__holdHeatMapScheduledRetry && delay === 1_000 && !window.__heatMapHeldScheduledRetry) {
+          const id = window.__heatMapOriginalSetTimeout(() => {}, 60_000);
+          window.__heatMapHeldScheduledRetry = { callback, delay, args, id };
+          return id;
+        }
+        return window.__heatMapOriginalSetTimeout(callback, delay, ...args);
+      };
+    })()`);
     await browser.evaluate("window.__heatMapBrowserTest.setRefetchFailures(1)");
     await setResponse(browser, {
       category: "stocks",
@@ -1853,12 +1867,25 @@ test("heat-map drawer interaction, late responses, and narrow-phone layout rende
       }))}],
       unavailableSymbols: [],
     })`);
-    await delay(300);
+    await waitFor(
+      (expression) => browser.evaluate(expression),
+      "window.__heatMapHeldScheduledRetry?.delay === 1000",
+      "A failed scheduled refresh should schedule a one-second retry.",
+    );
     assert.equal(
       await browser.evaluate("window.__heatMapBrowserTest.refetches.length"),
       refetchCountBeforeOpen + 1,
       "A failed scheduled request should wait before retrying.",
     );
+    await browser.evaluate(`(() => {
+      const retry = window.__heatMapHeldScheduledRetry;
+      if (!retry) throw new Error("The failed scheduled refresh did not create its retry.");
+      window.__heatMapOriginalClearTimeout(retry.id);
+      window.setTimeout = window.__heatMapOriginalSetTimeout;
+      window.clearTimeout = window.__heatMapOriginalClearTimeout;
+      window.__holdHeatMapScheduledRetry = false;
+      retry.callback(...retry.args);
+    })()`);
     await waitFor(
       (expression) => browser.evaluate(expression),
       `window.__heatMapBrowserTest.refetches.length === ${refetchCountBeforeOpen + 2}`,

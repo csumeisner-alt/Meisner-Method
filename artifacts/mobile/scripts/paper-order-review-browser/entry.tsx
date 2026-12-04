@@ -67,11 +67,13 @@ declare global {
   interface Window {
     __orderAttempts: ConfirmOrderArgs[];
     __orderFills: ConfirmOrderArgs[];
+    __paperOrderQuoteRefresh: { started: boolean; resolve: (() => void) | null };
   }
 }
 
 window.__orderAttempts = [];
 window.__orderFills = [];
+window.__paperOrderQuoteRefresh = { started: false, resolve: null };
 
 export default function Entry() {
   const [scenario, setScenario] = useState<Scenario>({ side: 'buy', accountId: 'alpha' });
@@ -185,7 +187,10 @@ export default function Entry() {
         existingOrder={scenario.editing ? scenario.market ? editableMarketOrder : editableOrder : null}
         pendingOrders={[]}
         onClose={() => undefined}
-        onRefreshQuote={async () => new Promise((resolve) => setTimeout(resolve, 300))}
+        onRefreshQuote={async () => new Promise((resolve) => {
+          window.__paperOrderQuoteRefresh.started = true;
+          window.__paperOrderQuoteRefresh.resolve = resolve;
+        })}
         onSearchStock={() => undefined}
         onSetShortCollateralRatio={() => undefined}
         onConfirm={confirm}
