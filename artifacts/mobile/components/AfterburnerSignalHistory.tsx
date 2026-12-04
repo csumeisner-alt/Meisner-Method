@@ -34,6 +34,9 @@ export function AfterburnerSignalHistory({
   const [expanded, setExpanded] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [yearFilter, setYearFilter] = useState('all');
+  const newestFirstSignals = [...signals].sort((left, right) =>
+    right.confirmationSession.localeCompare(left.confirmationSession),
+  );
   const availableYears = [...new Set(signals.flatMap((signal) => {
     const year = signal.confirmationSession?.slice(0, 4);
     return year && /^\d{4}$/.test(year) ? [year] : [];
@@ -45,8 +48,8 @@ export function AfterburnerSignalHistory({
     if (activeYearFilter !== yearFilter) setYearFilter(activeYearFilter);
   }, [activeYearFilter, yearFilter]);
   const filteredSignals = activeYearFilter === 'all'
-    ? signals
-    : signals.filter((signal) => signal.confirmationSession?.startsWith(activeYearFilter));
+    ? newestFirstSignals
+    : newestFirstSignals.filter((signal) => signal.confirmationSession?.startsWith(activeYearFilter));
   const visibleSignals = showAll ? filteredSignals : filteredSignals.slice(0, 5);
 
   return (

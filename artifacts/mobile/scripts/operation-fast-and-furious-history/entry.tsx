@@ -4,13 +4,13 @@ import { AfterburnerSignalHistory } from '../../components/AfterburnerSignalHist
 
 const signalDates = [
   '2025-12-18',
-  '2025-11-12',
   '2025-10-07',
+  '2025-11-12',
   '2025-09-03',
   '2025-08-21',
   '2025-07-09',
-  '2024-12-19',
   '2024-04-11',
+  '2024-12-19',
 ];
 const makeSignal = (confirmationSession: string, signalId: number) => ({
   signalId,
@@ -52,9 +52,9 @@ function Fixture() {
     <div style={{ width: '100%', color: '#fff', background: '#101419' }}>
       <button
         data-testid="refresh-add-2025-signal"
-        onClick={() => setSignals((current) => [...current, makeSignal('2025-06-05', 9)])}
+        onClick={() => setSignals((current) => [...current, makeSignal('2025-12-29', 9)])}
       >
-        Add 2025 signal
+        Add newest 2025 signal
       </button>
       <button
         data-testid="refresh-remove-2024-signals"

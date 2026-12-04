@@ -85,8 +85,8 @@ test("signal history filters years and restores newest-first records with recent
 
   assert.deepEqual(result.year2025Preview, [
     "afterburner1-signal-1",
-    "afterburner1-signal-2",
     "afterburner1-signal-3",
+    "afterburner1-signal-2",
     "afterburner1-signal-4",
     "afterburner1-signal-5",
   ]);
@@ -94,57 +94,57 @@ test("signal history filters years and restores newest-first records with recent
   assert.equal(result.year2025All.length, 6);
   assert.deepEqual(result.year2025All, [
     "afterburner1-signal-1",
-    "afterburner1-signal-2",
     "afterburner1-signal-3",
+    "afterburner1-signal-2",
     "afterburner1-signal-4",
     "afterburner1-signal-5",
     "afterburner1-signal-6",
   ]);
   assert.deepEqual(result.year2024, [
-    "afterburner1-signal-7",
     "afterburner1-signal-8",
+    "afterburner1-signal-7",
   ]);
   assert.equal(result.year2024ShowAllExists, false);
   assert.equal(result.allYearsPreview.length, 5);
   assert.equal(result.allYearsShowAllLabel, "SHOW ALL 8 SIGNALS");
   assert.deepEqual(result.allYearsExpanded, [
     "afterburner1-signal-1",
-    "afterburner1-signal-2",
     "afterburner1-signal-3",
+    "afterburner1-signal-2",
     "afterburner1-signal-4",
     "afterburner1-signal-5",
     "afterburner1-signal-6",
-    "afterburner1-signal-7",
     "afterburner1-signal-8",
+    "afterburner1-signal-7",
   ]);
   assert.deepEqual(result.allYearsRecentFive, result.allYearsPreview);
   assert.deepEqual(result.refreshed2025Signals, [
+    "afterburner1-signal-9",
     "afterburner1-signal-1",
-    "afterburner1-signal-2",
     "afterburner1-signal-3",
+    "afterburner1-signal-2",
     "afterburner1-signal-4",
     "afterburner1-signal-5",
     "afterburner1-signal-6",
-    "afterburner1-signal-9",
   ]);
   assert.equal(result.refreshed2025ShowAllLabel, "SHOW ALL 7 SIGNALS");
   assert.deepEqual(result.removedYearFallback.visibleSignals, [
+    "afterburner1-signal-9",
     "afterburner1-signal-1",
-    "afterburner1-signal-2",
     "afterburner1-signal-3",
+    "afterburner1-signal-2",
     "afterburner1-signal-4",
-    "afterburner1-signal-5",
   ]);
   assert.match(result.removedYearFallback.caption, /7 saved transitions/);
   assert.equal(result.removedYearFallback.removedYearChipExists, false);
   assert.equal(result.removedYearFallback.showAllLabel, "SHOW ALL 7 SIGNALS");
   assert.deepEqual(result.recoveredAllYears, [
+    "afterburner1-signal-9",
     "afterburner1-signal-1",
-    "afterburner1-signal-2",
     "afterburner1-signal-3",
+    "afterburner1-signal-2",
     "afterburner1-signal-4",
     "afterburner1-signal-5",
     "afterburner1-signal-6",
-    "afterburner1-signal-9",
   ]);
 });
