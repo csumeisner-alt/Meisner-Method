@@ -776,17 +776,12 @@ export default function OperationFastAndFuriousScreen() {
 
             <View
               testID="afterburner1-notification-delivery-status"
-              style={[styles.notificationPanel, { backgroundColor: colors.card, borderColor: colors.border }]}
+              style={[styles.deliveryStatusPanel, { backgroundColor: colors.card, borderColor: colors.border }]}
             >
               <View style={styles.panelHeading}>
-                <View>
-                  <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>
-                    ALERT DELIVERY STATUS
-                  </Text>
-                  <Text style={[styles.sectionCaption, { color: colors.mutedForeground }]}>
-                    Uncertain or failed alerts for this device
-                  </Text>
-                </View>
+                <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>
+                  ALERT DELIVERY STATUS
+                </Text>
                 <Pressable
                   testID="afterburner1-refresh-delivery-status"
                   accessibilityRole="button"
@@ -801,9 +796,6 @@ export default function OperationFastAndFuriousScreen() {
                     : <Feather name="refresh-cw" size={15} color={colors.primary} />}
                 </Pressable>
               </View>
-              <Text style={[styles.notificationHint, { color: colors.mutedForeground }]}>
-                These records show what the delivery service reported—not whether an alert appeared on your phone. Ambiguous submissions are not automatically resent.
-              </Text>
               {deliveryStatusState === 'idle' || deliveryStatusState === 'loading' ? (
                 <View style={styles.deliveryStatusMessage}>
                   {deliveryStatusState === 'loading' && <ActivityIndicator size="small" color={colors.primary} />}
@@ -814,17 +806,30 @@ export default function OperationFastAndFuriousScreen() {
                   </Text>
                 </View>
               ) : deliveryStatusState === 'unavailable' ? (
-                <Text testID="afterburner1-delivery-status-unavailable" style={[styles.body, { color: colors.gradeCaution }]}>
+                <Text
+                  testID="afterburner1-delivery-status-unavailable"
+                  accessibilityRole="alert"
+                  style={[styles.body, { color: colors.gradeCaution }]}
+                >
                   Saved delivery records could not be loaded. Use the refresh button to try again.
                 </Text>
               ) : deliveryStatusItems.length === 0 ? (
-                <View style={styles.deliveryStatusMessage}>
-                  <Text testID="afterburner1-delivery-status-empty" style={[styles.body, { color: colors.mutedForeground }]}>
-                    No failed or uncertain alerts are currently recorded for this device.
+                <View
+                  testID="afterburner1-delivery-status-empty"
+                  accessibilityRole="summary"
+                  accessibilityLabel="Everything is working normally. No failed or uncertain alerts are recorded for this device."
+                  style={[styles.deliveryStatusSuccess, { backgroundColor: colors.buyBg, borderColor: colors.buyColor + '40' }]}
+                >
+                  <Feather name="check-circle" size={15} color={colors.buyColor} />
+                  <Text style={[styles.deliveryStatusSuccessText, { color: colors.buyColor, fontFamily: 'Inter_600SemiBold' }]}>
+                    Everything is working normally
                   </Text>
                 </View>
               ) : (
                 <>
+                  <Text style={[styles.notificationHint, { color: colors.mutedForeground }]}>
+                    These records show what the delivery service reported—not whether an alert appeared on your phone.
+                  </Text>
                   {deliveryStatusItems.map((item, index) => {
                     const uncertain = item.status === 'uncertain';
                     const accent = uncertain ? colors.gradeCaution : colors.destructive;
@@ -1111,7 +1116,10 @@ const styles = StyleSheet.create({
   notificationSettingsButton: { minHeight: 42, borderWidth: 1, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   notificationSettingsText: { fontSize: 10, letterSpacing: 0.5 },
   deliveryRefreshButton: { width: 36, height: 36, borderWidth: 1, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  deliveryStatusMessage: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 8 },
+  deliveryStatusPanel: { width: '100%', maxWidth: 720, borderWidth: 1, borderRadius: 16, padding: 11, gap: 8 },
+  deliveryStatusMessage: { minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 8 },
+  deliveryStatusSuccess: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderRadius: 11, paddingHorizontal: 10, paddingVertical: 8 },
+  deliveryStatusSuccessText: { fontSize: 12, lineHeight: 16 },
   deliveryStatusCard: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 8 },
   deliveryStatusHeader: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   deliveryStatusBadge: { overflow: 'hidden', borderRadius: 9, paddingHorizontal: 8, paddingVertical: 4, fontSize: 9, letterSpacing: 0.5, fontFamily: 'Inter_700Bold' },

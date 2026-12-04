@@ -119,12 +119,33 @@ test("delivery status is read-only, installation-scoped, and honest about phone 
   assert.match(screen, /notification-delivery-status/);
   assert.match(screen, /X-Operation-Client-Id': installationId/);
   assert.match(screen, /body: JSON\.stringify\(\{ pin: pinValue \}\)/);
-  assert.match(screen, /Uncertain or failed alerts for this device/);
-  assert.match(screen, /not whether an alert appeared on your phone/);
+  assert.match(screen, /These records show what the delivery service reported—not whether an alert appeared on your phone/);
   assert.match(screen, /Expo may have accepted it/);
   assert.match(screen, /will not be sent again automatically/);
   assert.match(screen, /provider reported a failure/);
-  assert.match(screen, /No failed or uncertain alerts are currently recorded/);
+  assert.match(screen, /Everything is working normally/);
+  assert.match(screen, /Recorded reason: \{item\.lastError\}/);
+  assert.match(screen, /afterburner1-refresh-delivery-status/);
+  assert.match(screen, /deliveryStatusState === 'loading'/);
+});
+
+test("normal delivery status is compact and green while issue records keep their details", () => {
+  const statusStart = screen.indexOf('testID="afterburner1-notification-delivery-status"');
+  const statusEnd = screen.indexOf('testID="operation-fast-and-furious-refresh"', statusStart);
+  const deliveryStatus = screen.slice(statusStart, statusEnd);
+  const normalState = deliveryStatus.slice(
+    deliveryStatus.indexOf("deliveryStatusItems.length === 0"),
+    deliveryStatus.indexOf(") : (", deliveryStatus.indexOf("deliveryStatusItems.length === 0")),
+  );
+  assert.match(normalState, /deliveryStatusSuccess/);
+  assert.match(normalState, /colors\.buyColor/);
+  assert.match(normalState, /accessibilityRole="summary"/);
+  assert.doesNotMatch(normalState, /notificationHint|deliveryStatusCard/);
+  assert.match(deliveryStatus, /item\.title/);
+  assert.match(deliveryStatus, /item\.body/);
+  assert.match(deliveryStatus, /item\.attemptCount/);
+  assert.match(deliveryStatus, /deliveryStatusState === 'unavailable'/);
+  assert.match(deliveryStatus, /accessibilityRole="alert"/);
 });
 
 test("dashboard and chart adapt to compact mobile widths", () => {
