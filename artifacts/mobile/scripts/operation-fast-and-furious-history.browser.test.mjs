@@ -118,4 +118,33 @@ test("signal history filters years and restores newest-first records with recent
     "afterburner1-signal-8",
   ]);
   assert.deepEqual(result.allYearsRecentFive, result.allYearsPreview);
+  assert.deepEqual(result.refreshed2025Signals, [
+    "afterburner1-signal-1",
+    "afterburner1-signal-2",
+    "afterburner1-signal-3",
+    "afterburner1-signal-4",
+    "afterburner1-signal-5",
+    "afterburner1-signal-6",
+    "afterburner1-signal-9",
+  ]);
+  assert.equal(result.refreshed2025ShowAllLabel, "SHOW ALL 7 SIGNALS");
+  assert.deepEqual(result.removedYearFallback.visibleSignals, [
+    "afterburner1-signal-1",
+    "afterburner1-signal-2",
+    "afterburner1-signal-3",
+    "afterburner1-signal-4",
+    "afterburner1-signal-5",
+  ]);
+  assert.match(result.removedYearFallback.caption, /7 saved transitions/);
+  assert.equal(result.removedYearFallback.removedYearChipExists, false);
+  assert.equal(result.removedYearFallback.showAllLabel, "SHOW ALL 7 SIGNALS");
+  assert.deepEqual(result.recoveredAllYears, [
+    "afterburner1-signal-1",
+    "afterburner1-signal-2",
+    "afterburner1-signal-3",
+    "afterburner1-signal-4",
+    "afterburner1-signal-5",
+    "afterburner1-signal-6",
+    "afterburner1-signal-9",
+  ]);
 });

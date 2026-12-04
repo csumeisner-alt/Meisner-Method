@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -38,9 +38,15 @@ export function AfterburnerSignalHistory({
     const year = signal.confirmationSession?.slice(0, 4);
     return year && /^\d{4}$/.test(year) ? [year] : [];
   }))].sort((left, right) => right.localeCompare(left));
-  const filteredSignals = yearFilter === 'all'
+  const activeYearFilter = yearFilter === 'all' || availableYears.includes(yearFilter)
+    ? yearFilter
+    : 'all';
+  useEffect(() => {
+    if (activeYearFilter !== yearFilter) setYearFilter(activeYearFilter);
+  }, [activeYearFilter, yearFilter]);
+  const filteredSignals = activeYearFilter === 'all'
     ? signals
-    : signals.filter((signal) => signal.confirmationSession?.startsWith(yearFilter));
+    : signals.filter((signal) => signal.confirmationSession?.startsWith(activeYearFilter));
   const visibleSignals = showAll ? filteredSignals : filteredSignals.slice(0, 5);
 
   return (
@@ -56,7 +62,7 @@ export function AfterburnerSignalHistory({
           <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>AFTERBURNER 1 SIGNAL HISTORY</Text>
           <Text style={[styles.sectionCaption, { color: colors.mutedForeground }]}>
             {expanded
-              ? `${filteredSignals.length} ${yearFilter === 'all' ? 'saved transitions' : `in ${yearFilter}`} · newest first`
+              ? `${filteredSignals.length} ${activeYearFilter === 'all' ? 'saved transitions' : `in ${activeYearFilter}`} · newest first`
               : `${signals.length} saved transitions · tap to expand`}
           </Text>
         </View>
@@ -78,7 +84,7 @@ export function AfterburnerSignalHistory({
                 testID="afterburner1-history-year-filters"
               >
                 {['all', ...availableYears].map((year) => {
-                  const selected = yearFilter === year;
+                  const selected = activeYearFilter === year;
                   return (
                     <Pressable
                       key={year}

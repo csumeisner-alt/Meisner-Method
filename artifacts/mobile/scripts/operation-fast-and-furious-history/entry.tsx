@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AfterburnerSignalHistory } from '../../components/AfterburnerSignalHistory';
 
@@ -12,11 +12,11 @@ const signalDates = [
   '2024-12-19',
   '2024-04-11',
 ];
-const signals = signalDates.map((confirmationSession, index) => ({
-  signalId: index + 1,
-  type: index % 2 === 0 ? 'BUY' as const : 'SELL' as const,
-  previousPosition: index % 2 === 0 ? 'VOO' as const : 'SPXL' as const,
-  newPosition: index % 2 === 0 ? 'SPXL' as const : 'VOO' as const,
+const makeSignal = (confirmationSession: string, signalId: number) => ({
+  signalId,
+  type: signalId % 2 === 1 ? 'BUY' as const : 'SELL' as const,
+  previousPosition: signalId % 2 === 1 ? 'VOO' as const : 'SPXL' as const,
+  newPosition: signalId % 2 === 1 ? 'SPXL' as const : 'VOO' as const,
   firstQualifyingSession: confirmationSession,
   firstQualifyingClose: 500,
   firstQualifyingSma100: 490,
@@ -27,7 +27,8 @@ const signals = signalDates.map((confirmationSession, index) => ({
   sma100: 490,
   source: 'reconstructed_audit' as const,
   createdAt: `${confirmationSession}T14:30:00.000Z`,
-}));
+});
+const initialSignals = signalDates.map((confirmationSession, index) => makeSignal(confirmationSession, index + 1));
 const colors = {
   background: '#111419',
   border: '#555e68',
@@ -45,8 +46,22 @@ const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('Signal history test root was not found.');
 
 function Fixture() {
+  const [signals, setSignals] = useState(initialSignals);
+
   return (
     <div style={{ width: '100%', color: '#fff', background: '#101419' }}>
+      <button
+        data-testid="refresh-add-2025-signal"
+        onClick={() => setSignals((current) => [...current, makeSignal('2025-06-05', 9)])}
+      >
+        Add 2025 signal
+      </button>
+      <button
+        data-testid="refresh-remove-2024-signals"
+        onClick={() => setSignals((current) => current.filter((signal) => !signal.confirmationSession.startsWith('2024')))}
+      >
+        Remove 2024 signals
+      </button>
       <AfterburnerSignalHistory
         signals={signals}
         colors={colors}
@@ -107,6 +122,36 @@ void (async () => {
   click('afterburner1-history-toggle');
   await pause();
   const allYearsRecentFive = visibleSignalIds();
+
+  click('afterburner1-history-year-2025');
+  await pause();
+  click('refresh-add-2025-signal');
+  await pause();
+  const refreshed2025ShowAllLabel = document.querySelector<HTMLElement>(
+    '[data-testid="afterburner1-history-toggle"]',
+  )?.textContent ?? null;
+  click('afterburner1-history-toggle');
+  await pause();
+  const refreshed2025Signals = visibleSignalIds();
+  click('afterburner1-history-year-2024');
+  await pause();
+  click('refresh-remove-2024-signals');
+  await pause();
+  const removedYearFallback = {
+    visibleSignals: visibleSignalIds(),
+    caption: document.querySelector<HTMLElement>(
+      '[data-testid="afterburner1-signal-history-toggle"]',
+    )?.textContent ?? null,
+    removedYearChipExists: Boolean(document.querySelector('[data-testid="afterburner1-history-year-2024"]')),
+    showAllLabel: document.querySelector<HTMLElement>(
+      '[data-testid="afterburner1-history-toggle"]',
+    )?.textContent ?? null,
+  };
+  click('afterburner1-history-year-all');
+  await pause();
+  click('afterburner1-history-toggle');
+  await pause();
+  const recoveredAllYears = visibleSignalIds();
   const result = {
     year2025Preview,
     year2025ShowAllLabel,
@@ -117,6 +162,10 @@ void (async () => {
     allYearsShowAllLabel,
     allYearsExpanded,
     allYearsRecentFive,
+    refreshed2025ShowAllLabel,
+    refreshed2025Signals,
+    removedYearFallback,
+    recoveredAllYears,
   };
   const output = document.createElement('pre');
   output.id = 'signal-history-test-results';
