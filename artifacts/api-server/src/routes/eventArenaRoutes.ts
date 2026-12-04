@@ -1820,15 +1820,21 @@ export function createEventArenaRouter(
           const quoteObservedAtMs = priceTimes.length > 0
             ? Math.min(...priceTimes.filter((value): value is number => value != null))
             : now();
+          const snapshotUpdatedAtMs = row.valuation_snapshot_updated_at instanceof Date
+            ? row.valuation_snapshot_updated_at.getTime()
+            : Date.parse(row.valuation_snapshot_updated_at ?? row.updated_at);
           return {
             ...row,
             score_source: "server",
             equity,
             return_percent: ((equity - Number(row.start_equity)) / Number(row.start_equity)) * 100,
             holdings,
-            // Position quantities remain valid while their owner is offline.
-            // Freshness here describes this valuation, not the last portfolio upload.
-            updated_at: new Date(quoteObservedAtMs),
+            // A new quote does not refresh the participant-reported position
+            // quantities. Cash-only scores remain fresh because their balance
+            // is server-authoritative and has no position snapshot to age.
+            updated_at: new Date(snapshot.positions.length > 0 && Number.isFinite(snapshotUpdatedAtMs)
+              ? Math.min(quoteObservedAtMs, snapshotUpdatedAtMs)
+              : quoteObservedAtMs),
           };
         });
       }

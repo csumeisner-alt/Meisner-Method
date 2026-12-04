@@ -1576,7 +1576,7 @@ export function PaperChallengeLeaderboard({
                       : detail.scoreSource === 'server'
                         ? detail.tradeCount === 0 && detail.holdings.length === 0
                           ? 'Calculated from the event cash balance; no holdings to revalue'
-                          : 'Revalued from the latest isolated event-account snapshot and current server quotes'
+                          : 'Revalued from the participant’s latest isolated event-account snapshot and current server quotes'
                         : 'Last score submitted by this participant’s device'}
                   </Text>
                   {detailScoreIsStale && (
@@ -1592,7 +1592,13 @@ export function PaperChallengeLeaderboard({
                       <Text allowFontScaling style={{ color: '#AEB9C7', fontFamily: 'Inter_600SemiBold', fontSize: 10 }}>
                         {detailMissingFromLatestStandings
                           ? 'SAVED ACCOUNT VALUE'
-                          : detail.scoreSource === 'server' ? 'CURRENT ACCOUNT VALUE' : 'REPORTED ACCOUNT VALUE'}
+                          : detail.scoreSource === 'server'
+                            ? detailScoreIsStale
+                              ? detail.holdings.length > 0
+                                ? 'ACCOUNT VALUE · STALE HOLDINGS'
+                                : 'LAST ACCOUNT VALUE'
+                              : 'CURRENT ACCOUNT VALUE'
+                            : 'REPORTED ACCOUNT VALUE'}
                       </Text>
                       <Text testID="paper-event-detail-equity" allowFontScaling style={{ flexShrink: 1, color: '#F5F1E5', fontFamily: 'Inter_700Bold', fontSize: 20, marginTop: 6 }}>
                         {money(detail.equity)}
@@ -1622,7 +1628,9 @@ export function PaperChallengeLeaderboard({
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                       <Feather name="briefcase" size={15} color={colors.gold} />
                       <Text allowFontScaling accessibilityRole="header" style={{ color: '#F5F1E5', fontFamily: 'Inter_700Bold', fontSize: 15 }}>
-                        {detailMissingFromLatestStandings ? 'Saved holdings' : 'Current holdings'}
+                        {detailMissingFromLatestStandings
+                          ? 'Saved holdings'
+                          : isLightningRound ? 'Current holdings' : 'Reported holdings'}
                       </Text>
                     </View>
                     <Text allowFontScaling style={{ color: '#AEB9C7', fontFamily: 'Inter_400Regular', fontSize: 11, lineHeight: 16, marginTop: 5 }}>
@@ -1631,11 +1639,14 @@ export function PaperChallengeLeaderboard({
                         : isLightningRound
                         ? 'Positions come from this round’s recorded fills and are valued using the latest available server quotes.'
                         : detail.scoreSource === 'server'
-                          ? 'Positions come from the isolated event-account snapshot and are revalued using current server quotes.'
+                          ? 'Position quantities come from the participant’s latest submitted event-account snapshot. Market values use current server quotes.'
                           : 'Positions and allocations come from the participant’s last device submission.'}
+                      {!detailMissingFromLatestStandings && detailScoreIsStale && detail.holdings.length > 0
+                        ? ' This snapshot may be out of date.'
+                        : ''}
                     </Text>
                     {detail.holdings.length === 0 ? (
-                      <Text allowFontScaling style={{ color: '#AEB9C7', fontFamily: 'Inter_400Regular', fontSize: 12, marginTop: 12 }}>No current holdings reported.</Text>
+                      <Text allowFontScaling style={{ color: '#AEB9C7', fontFamily: 'Inter_400Regular', fontSize: 12, marginTop: 12 }}>No holdings in this reported snapshot.</Text>
                     ) : visibleHoldings.map((holding) => (
                       <View key={holding.symbol} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10, padding: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)' }}>
                         <View style={{ flex: 1, minWidth: 0 }}>

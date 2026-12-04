@@ -131,8 +131,15 @@ test('transfer application changes only the event account and is idempotent', as
   const received = await applyEventCashTransfer({
     accountId: eventAccount.id,
     transferId: 'incoming-transfer-1',
-    amount: 75,
+    amount: 1_001,
     direction: 'received',
   }, storage);
-  assert.deepEqual(received, { applied: true, cash: 825 });
+  assert.deepEqual(received, { applied: true, cash: 1_751 });
+  const duplicateReceived = await applyEventCashTransfer({
+    accountId: eventAccount.id,
+    transferId: 'incoming-transfer-1',
+    amount: 1_001,
+    direction: 'received',
+  }, storage);
+  assert.deepEqual(duplicateReceived, { applied: false, cash: 1_751 });
 });

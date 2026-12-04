@@ -43,6 +43,22 @@ test('active Lightning scores without a server valuation are always marked stale
   }), false);
 });
 
+test('a fresh server quote does not make an older reported holdings snapshot current', () => {
+  const nowMs = Date.parse('2026-11-18T17:00:00.000Z');
+  assert.equal(isEventArenaScoreStale({
+    phase: 'active',
+    updatedAt: '2026-11-18T16:56:00.000Z',
+    nowMs,
+    scoreSource: 'server',
+  }), false);
+  assert.equal(isEventArenaScoreStale({
+    phase: 'active',
+    updatedAt: '2026-11-18T16:54:00.000Z',
+    nowMs,
+    scoreSource: 'server',
+  }), true);
+});
+
 test('pre-start registration publishes a zero-return score without creating the event account', () => {
   assert.deepEqual(buildPreStartEventArenaScore({
     installationId: 'participant-installation-01',

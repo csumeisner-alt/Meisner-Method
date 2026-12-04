@@ -47,6 +47,7 @@
 - [Third-theme unlock](third-theme-unlock.md) — reveal Hybrid Neon Gucci after first Dark Brew Token; unlock at 10,000; persist it with the economy and keep themes exclusive.
 - [Brew activity history](brew-activity-history.md) — token, bottle, bank, toss, and theme events travel with the economy snapshot; older snapshots read as an empty history.
 - [Paper event history writes](paper-event-history-writes.md) — enrollment, withdrawal, baselines, and completion must use the shared serialized read-modify-write path.
+- [Event Arena score freshness](event-arena-score-freshness.md) — cash-only scores can refresh from server balances; held-position freshness cannot exceed the participant snapshot time.
 - [Paper account value coverage](paper-account-value-coverage.md) — chart ranges require recent, account-scoped equity snapshots; ALL retains reconstructed trade history.
 - [Stock recommendation stability](stock-recommendation-stability.md) — action and price levels are deterministic; AI explains them but cannot override or invert them.
 - [ETF analysis scenarios](etf-analysis-scenarios.md) — long-range ETF values are deterministic historical-regime illustrations, never AI-generated forecasts.

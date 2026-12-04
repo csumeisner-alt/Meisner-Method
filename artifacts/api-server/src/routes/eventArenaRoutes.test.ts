@@ -282,12 +282,12 @@ async function ensureEventArenaTables(pool: InstanceType<typeof Pool>) {
 
 function createTransferDatabase(additionalEventIds: string[] = []) {
   const participants = [
-    { eventId, installationId, participantToken: "sender-participant-token-1", alias: "MarketFox", startEquity: 1_000, equity: 1_000, returnPercent: 0, cashBalance: 1_000, tradeCount: 0, holdings: [], valuationSnapshot: null, active: true },
-    { eventId, installationId: "recipient-installation-123", participantToken: "recipient-participant-token-1", alias: "BlueWhale", startEquity: 500, equity: 500, returnPercent: 0, cashBalance: 500, tradeCount: 0, holdings: [], valuationSnapshot: null, active: true },
-    { eventId: "2026-11-30", installationId: "recipient-installation-123", participantToken: "other-event-token-123456", alias: "BlueWhale", startEquity: 700, equity: 700, returnPercent: 0, cashBalance: 700, tradeCount: 0, holdings: [], valuationSnapshot: null, active: true },
+    { eventId, installationId, participantToken: "sender-participant-token-1", alias: "MarketFox", startEquity: 1_000, equity: 1_000, returnPercent: 0, cashBalance: 1_000, tradeCount: 0, holdings: [], valuationSnapshot: null, valuationSnapshotUpdatedAt: null, updatedAt: new Date("2026-11-18T16:00:00.000Z"), active: true },
+    { eventId, installationId: "recipient-installation-123", participantToken: "recipient-participant-token-1", alias: "BlueWhale", startEquity: 500, equity: 500, returnPercent: 0, cashBalance: 500, tradeCount: 0, holdings: [], valuationSnapshot: null, valuationSnapshotUpdatedAt: null, updatedAt: new Date("2026-11-18T16:00:00.000Z"), active: true },
+    { eventId: "2026-11-30", installationId: "recipient-installation-123", participantToken: "other-event-token-123456", alias: "BlueWhale", startEquity: 700, equity: 700, returnPercent: 0, cashBalance: 700, tradeCount: 0, holdings: [], valuationSnapshot: null, valuationSnapshotUpdatedAt: null, updatedAt: new Date("2026-11-18T16:00:00.000Z"), active: true },
     ...additionalEventIds.flatMap((id) => [
-      { eventId: id, installationId, participantToken: `sender-${id}-participant-token`, alias: "MarketFox", startEquity: 1_000, equity: 1_000, returnPercent: 0, cashBalance: 1_000, tradeCount: 0, holdings: [], valuationSnapshot: null, active: true },
-      { eventId: id, installationId: "recipient-installation-123", participantToken: `recipient-${id}-participant-token`, alias: "BlueWhale", startEquity: 500, equity: 500, returnPercent: 0, cashBalance: 500, tradeCount: 0, holdings: [], valuationSnapshot: null, active: true },
+      { eventId: id, installationId, participantToken: `sender-${id}-participant-token`, alias: "MarketFox", startEquity: 1_000, equity: 1_000, returnPercent: 0, cashBalance: 1_000, tradeCount: 0, holdings: [], valuationSnapshot: null, valuationSnapshotUpdatedAt: null, updatedAt: new Date("2026-11-18T16:00:00.000Z"), active: true },
+      { eventId: id, installationId: "recipient-installation-123", participantToken: `recipient-${id}-participant-token`, alias: "BlueWhale", startEquity: 500, equity: 500, returnPercent: 0, cashBalance: 500, tradeCount: 0, holdings: [], valuationSnapshot: null, valuationSnapshotUpdatedAt: null, updatedAt: new Date("2026-11-18T16:00:00.000Z"), active: true },
     ]),
   ];
   const transfers: any[] = [];
@@ -309,6 +309,27 @@ function createTransferDatabase(additionalEventIds: string[] = []) {
       const row = participants.find((item) => item.eventId === values?.[0]
         && item.installationId === values?.[1] && item.active);
       return { rows: row ? [{ alias: row.alias, cash_balance: row.cashBalance }] : [] };
+    }
+    if (
+      sql.includes("FROM event_arena_leaderboard_entries")
+      && sql.includes("valuation_snapshot_updated_at")
+      && sql.includes("SELECT")
+    ) {
+      return {
+        rows: participants.filter((item) => item.eventId === values?.[0] && item.active).map((row) => ({
+          installation_id: row.installationId,
+          participant_token: row.participantToken,
+          alias: row.alias,
+          start_equity: row.startEquity,
+          equity: row.equity,
+          cash_balance: row.cashBalance,
+          trade_count: row.tradeCount,
+          holdings: row.holdings,
+          valuation_snapshot: row.valuationSnapshot,
+          valuation_snapshot_updated_at: row.valuationSnapshotUpdatedAt,
+          updated_at: row.updatedAt,
+        })),
+      };
     }
     if (sql.includes("SELECT installation_id, alias, cash_balance")) {
       const row = participants.find((item) => item.eventId === values?.[0]
@@ -1021,6 +1042,137 @@ test("cash transfers are event scoped and an idempotent retry never moves cash t
     assert.equal(db.participants[1].equity, 750);
     assert.equal(db.participants[1].returnPercent, 50);
   });
+});
+
+test("$1,001 transfer updates refreshed cash-only standings once and preserves the receipt state", async () => {
+  const db = createTransferDatabase();
+  Object.assign(db.participants[0], {
+    startEquity: 3_000,
+    equity: 3_000,
+    cashBalance: 3_000,
+  });
+  const request = transferRequest({ amount: 1_001, availableCash: 3_000 });
+
+  await withApi(db.query, async (baseUrl) => {
+    const send = () => fetch(`${baseUrl}/event-arena/${eventId}/transfers`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(request),
+    });
+    const firstResponse = await send();
+    assert.equal(firstResponse.status, 200);
+    const first = await firstResponse.json() as any;
+    assert.equal(first.transfer.amount, 1_001);
+    const retryResponse = await send();
+    assert.equal(retryResponse.status, 200);
+    assert.equal((await retryResponse.json() as any).transfer.id, first.transfer.id);
+    assert.equal(db.transfers.length, 1);
+    assert.equal(db.participants[0].cashBalance, 1_999);
+    assert.equal(db.participants[1].cashBalance, 1_501);
+
+    const readStandings = async (participantInstallationId: string) => {
+      const response = await fetch(`${baseUrl}/event-arena/${eventId}/leaderboard`, {
+        headers: { "X-Event-Arena-Installation-Id": participantInstallationId },
+      });
+      assert.equal(response.status, 200);
+      return (await response.json() as any).entries;
+    };
+    const senderEntries = await readStandings(installationId);
+    const sender = senderEntries.find((entry: any) => entry.alias === "MarketFox");
+    const recipient = senderEntries.find((entry: any) => entry.alias === "BlueWhale");
+    assert.deepEqual(
+      [sender.cashBalance, sender.equity, sender.returnPercent, sender.scoreSource, sender.isCurrentUser],
+      [1_999, 1_999, -((3_000 - 1_999) / 3_000) * 100, "server", true],
+    );
+    assert.deepEqual(
+      [recipient.cashBalance, recipient.equity, recipient.returnPercent, recipient.scoreSource, recipient.isCurrentUser],
+      [1_501, 1_501, 200.2, "server", false],
+    );
+    assert.equal(sender.updatedAt, "2026-11-18T17:00:00.000Z");
+    assert.equal(recipient.updatedAt, "2026-11-18T17:00:00.000Z");
+    const recipientEntries = await readStandings("recipient-installation-123");
+    assert.equal(recipientEntries.find((entry: any) => entry.alias === "BlueWhale").isCurrentUser, true);
+
+    const historyUrl = `${baseUrl}/event-arena/${eventId}/transfers`;
+    const recipientHistoryResponse = await fetch(historyUrl, {
+      headers: { "X-Event-Arena-Installation-Id": "recipient-installation-123" },
+    });
+    const recipientHistory = await recipientHistoryResponse.json() as any;
+    assert.equal(recipientHistory.notifications.length, 1);
+    assert.equal(recipientHistory.notifications[0].amount, 1_001);
+    assert.equal(recipientHistory.notifications[0].readAt, null);
+
+    const senderHistoryResponse = await fetch(historyUrl, {
+      headers: { "X-Event-Arena-Installation-Id": installationId },
+    });
+    const senderHistory = await senderHistoryResponse.json() as any;
+    assert.equal(senderHistory.sentTransfers.length, 1);
+    assert.equal(senderHistory.sentTransfers[0].id, first.transfer.id);
+    assert.equal(senderHistory.sentTransfers[0].readAt, null);
+
+    const acknowledge = await fetch(`${historyUrl}/read`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "X-Event-Arena-Installation-Id": "recipient-installation-123",
+      },
+      body: JSON.stringify({ transferIds: [first.transfer.id] }),
+    });
+    assert.equal(acknowledge.status, 200);
+    const senderAfterReceipt = await fetch(historyUrl, {
+      headers: { "X-Event-Arena-Installation-Id": installationId },
+    });
+    const updatedSenderHistory = await senderAfterReceipt.json() as any;
+    assert.equal(updatedSenderHistory.sentTransfers[0].readAt, "2026-11-18T18:00:00.000Z");
+  });
+});
+
+test("$1,001 transfer refreshes credited cash without refreshing reported holdings", async () => {
+  const db = createTransferDatabase();
+  Object.assign(db.participants[0], {
+    startEquity: 2_000,
+    equity: 2_000,
+    cashBalance: 2_000,
+  });
+  Object.assign(db.participants[1], {
+    equity: 800,
+    returnPercent: 60,
+    tradeCount: 1,
+    holdings: [{ symbol: "AAPL", companyName: "Apple Inc.", allocationPercent: 37.5, marketValue: 300, assetType: "stock", side: "long" }],
+    valuationSnapshot: {
+      unsettledCash: 0,
+      shortCollateral: 0,
+      positions: [{ symbol: "AAPL", companyName: "Apple Inc.", shares: 2, assetType: "stock", side: "long" }],
+    },
+    valuationSnapshotUpdatedAt: new Date("2026-11-18T16:00:00.000Z"),
+  });
+  const oldScoreTime = db.participants[1].updatedAt;
+
+  await withApi(db.query, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/event-arena/${eventId}/transfers`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(transferRequest({ amount: 1_001, availableCash: 2_000 })),
+    });
+    assert.equal(response.status, 200);
+
+    const standingsResponse = await fetch(`${baseUrl}/event-arena/${eventId}/leaderboard`, {
+      headers: { "X-Event-Arena-Installation-Id": "recipient-installation-123" },
+    });
+    assert.equal(standingsResponse.status, 200);
+    const result = await standingsResponse.json() as any;
+    const recipient = result.entries.find((entry: any) => entry.alias === "BlueWhale");
+    assert.equal(recipient.cashBalance, 1_501);
+    assert.equal(recipient.equity, 1_801);
+    assert.equal(recipient.returnPercent, 260.2);
+    assert.equal(recipient.scoreSource, "server");
+    assert.equal(recipient.updatedAt, oldScoreTime.toISOString());
+    assert.deepEqual(
+      recipient.holdings.map((holding: any) => [holding.symbol, holding.marketValue]),
+      [["AAPL", 300]],
+    );
+    assert.equal(db.participants[1].updatedAt, oldScoreTime);
+  }, Date.parse("2026-11-18T17:00:00.000Z"), new Map(), async () => 150);
 });
 
 test("cash transfers keep scores with holdings unchanged", async () => {
@@ -3209,7 +3361,7 @@ test("Lightning live tie ranks follow saved participant order when aliases chang
   }, Date.parse("2026-11-27T14:35:00.000Z"), savedConfigurations, async () => 110);
 });
 
-test("regular leaderboards revalue every participant from private event snapshots on each refresh", async () => {
+test("regular leaderboards revalue holdings without refreshing an older submitted snapshot", async () => {
   const rows = [
     {
       installation_id: "participant-alpha-123456",
@@ -3242,7 +3394,7 @@ test("regular leaderboards revalue every participant from private event snapshot
         shortCollateral: 0,
         positions: [{ symbol: "BETA", companyName: "Beta Co.", shares: 100, assetType: "etf", side: "long" }],
       },
-      valuation_snapshot_updated_at: new Date("2026-11-18T16:00:00.000Z"),
+      valuation_snapshot_updated_at: null,
       updated_at: new Date("2026-11-18T16:00:00.000Z"),
     },
   ];
@@ -3269,7 +3421,7 @@ test("regular leaderboards revalue every participant from private event snapshot
   assert.equal(firstRefresh.entries[0].scoreSource, "server");
   assert.equal(firstRefresh.entries[0].holdings[0].marketValue, 20_000);
   assert.equal(firstRefresh.entries[0].holdings[0].allocationPercent, 20);
-  assert.equal(firstRefresh.entries[0].updatedAt, "2026-11-18T17:00:00.000Z");
+  assert.equal(firstRefresh.entries[0].updatedAt, "2026-11-18T16:00:00.000Z");
   assert.equal(JSON.stringify(firstRefresh).includes('"shares"'), false);
   assert.equal(JSON.stringify(firstRefresh).includes("valuation_snapshot"), false);
 
@@ -3280,7 +3432,7 @@ test("regular leaderboards revalue every participant from private event snapshot
   assert.deepEqual(nextRefresh.entries.map((entry: any) => entry.alias), ["Beta", "Alpha"]);
   assert.equal(nextRefresh.entries[0].equity, 100_000);
   assert.equal(nextRefresh.entries[0].scoreSource, "server");
-  assert.equal(nextRefresh.entries[0].updatedAt, "2026-11-18T17:02:00.000Z");
+  assert.equal(nextRefresh.entries[0].updatedAt, "2026-11-18T16:00:00.000Z");
   // Neither participant uploaded or signed in between these anonymous reads.
   assert.ok(nextRefresh.entries.every((entry: any) => entry.isCurrentUser === false));
 

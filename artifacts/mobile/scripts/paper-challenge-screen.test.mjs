@@ -950,11 +950,14 @@ test("Android Lightning leaderboard refreshes both server scores and selected pa
   assert.match(leaderboard, /const detailMissingFromLatestStandings = isSelectedLeaderboardEntryMissing\(/);
   assert.match(leaderboard, /testID="paper-event-detail-unavailable"[\s\S]*?not current server data/);
   assert.match(leaderboard, /detailMissingFromLatestStandings\s*\?\s*'SAVED ACCOUNT VALUE'/);
-  assert.match(leaderboard, /detailMissingFromLatestStandings\s*\?\s*'Saved holdings'\s*:\s*'Current holdings'/);
+  assert.match(leaderboard, /detailMissingFromLatestStandings[\s\S]*?isLightningRound \? 'Current holdings' : 'Reported holdings'/);
   assert.match(leaderboard, /detailMissingFromLatestStandings \? 'YOUR LAST SAVED SCORE' : 'YOUR SCORE'/);
   assert.match(leaderboard, /!detailMissingFromLatestStandings/);
   assert.match(leaderboard, /const detailStaleWarning = leaderboardRefreshFailed[\s\S]*?detailMissingFromLatestStandings/);
   assert.match(leaderboard, /detail\.scoreSource === 'server' \? 'SERVER-VALUED' : 'DEVICE UPDATE'/);
+  assert.match(leaderboard, /ACCOUNT VALUE · STALE HOLDINGS/);
+  assert.match(leaderboard, /Position quantities come from the participant’s latest submitted event-account snapshot/);
+  assert.match(leaderboard, /This snapshot may be out of date\./);
   assert.match(leaderboard, /testID="paper-event-detail-equity"[\s\S]*?money\(detail\.equity\)/);
   assert.match(leaderboard, /Current holdings[\s\S]*?holding\.marketValue == null \? 'Value unavailable' : money\(holding\.marketValue\)/);
   assert.match(leaderboard, /isEventArenaScoreStale\(\{[\s\S]*?scoreSource: detail\.scoreSource,[\s\S]*?isLightningRound/);
