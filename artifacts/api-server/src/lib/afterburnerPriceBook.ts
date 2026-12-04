@@ -61,6 +61,22 @@ export function validatePriceBookSeed(value: unknown): PriceBookSeed {
   return seed;
 }
 
+function hasValidSnapshotProvenance(
+  saved: ClosingSnapshot,
+  session: ClosingSession,
+  nowMs: number,
+): boolean {
+  const cutoff = Date.parse(session.cutoffAt);
+  const quoteAt = Date.parse(saved.quoteAt);
+  const capturedAt = Date.parse(saved.capturedAt);
+  const regularEnd = Date.parse(session.regularCloseAt);
+  return saved.cutoffAt === new Date(cutoff).toISOString()
+    && Number.isFinite(saved.price) && saved.price > 0
+    && Number.isFinite(quoteAt) && quoteAt <= regularEnd && quoteAt >= regularEnd - 60_000
+    && Number.isFinite(capturedAt) && capturedAt >= cutoff && capturedAt <= nowMs + 60_000
+    && ["live_quote", "closing_minute"].includes(saved.method);
+}
+
 export function composeRecordedHistory(
   seed: PriceBookSeed,
   snapshots: ClosingSnapshot[],
@@ -81,15 +97,9 @@ export function composeRecordedHistory(
       awaitingSnapshotSession = session.sessionDate;
       break; // Never skip an unrecorded session or invent a close.
     }
-    const cutoff = Date.parse(session.cutoffAt);
-    const quoteAt = Date.parse(saved.quoteAt);
-    const regularEnd = Date.parse(session.regularCloseAt);
-    if (saved.cutoffAt !== new Date(cutoff).toISOString()
-      || !Number.isFinite(saved.price) || saved.price <= 0
-      || !Number.isFinite(quoteAt) || quoteAt > regularEnd || quoteAt < regularEnd - 60_000
-      || Date.parse(saved.capturedAt) < cutoff || Date.parse(saved.capturedAt) > nowMs + 60_000
-      || !["live_quote", "closing_minute"].includes(saved.method)) {
-      throw new InvalidAfterburnerHistoryError("A saved closing snapshot has invalid provenance.");
+    if (!hasValidSnapshotProvenance(saved, session, nowMs)) {
+      awaitingSnapshotSession = session.sessionDate;
+      break; // Invalid persisted rows are unavailable and cannot advance history.
     }
     candles.push({
       sessionDate: session.sessionDate, timestamp: session.timestamp,
@@ -185,27 +195,45 @@ export function createRecordedHistoryProvider(deps: {
       quoteAt: new Date(row.quote_at).toISOString(),
       capturedAt: new Date(row.captured_at).toISOString(), method: row.method,
     }));
-    const savedDates = new Set(snapshots.map((row) => row.sessionDate));
-    const missing = seed.calendar.filter((row) => row.sessionDate > seed.baseline.at(-1)!.sessionDate
-      && Date.parse(row.cutoffAt) <= now() && !savedDates.has(row.sessionDate));
-    if (missing.length && now() - lastQuoteAttempt >= 5_000) {
+    const savedByDate = new Map(snapshots.map((snapshot) => [snapshot.sessionDate, snapshot]));
+    const recoverable = seed.calendar.filter((session) => {
+      if (session.sessionDate <= seed.baseline.at(-1)!.sessionDate
+        || Date.parse(session.cutoffAt) > now()) return false;
+      const saved = savedByDate.get(session.sessionDate);
+      return !saved || !hasValidSnapshotProvenance(saved, session, now());
+    });
+    if (recoverable.length && now() - lastQuoteAttempt >= 5_000) {
       lastQuoteAttempt = now();
       // One direct Node request for all missing days: no Python cold start at cutoff.
       const payload = await deps.quote();
-      for (const session of missing) {
+      for (const session of recoverable) {
         const snapshot = selectClosingSnapshot(payload, session, now());
         if (!snapshot) continue;
         await deps.db.query(
           `INSERT INTO afterburner_closing_snapshots
            (session_date, price, cutoff_at, quote_at, captured_at, method)
            VALUES ($1::date, $2, $3::timestamptz, $4::timestamptz, $5::timestamptz, $6)
-           ON CONFLICT (session_date) DO NOTHING`,
+           ON CONFLICT (session_date) DO UPDATE SET
+             price = EXCLUDED.price, cutoff_at = EXCLUDED.cutoff_at,
+             quote_at = EXCLUDED.quote_at, captured_at = EXCLUDED.captured_at,
+             method = EXCLUDED.method
+           WHERE NOT (
+             afterburner_closing_snapshots.cutoff_at = $3::timestamptz
+             AND afterburner_closing_snapshots.price > 0
+             AND afterburner_closing_snapshots.price::text NOT IN ('NaN', 'Infinity', '-Infinity')
+             AND afterburner_closing_snapshots.quote_at <= $7::timestamptz
+             AND afterburner_closing_snapshots.quote_at >= $7::timestamptz - interval '60 seconds'
+             AND afterburner_closing_snapshots.captured_at >= $3::timestamptz
+             AND afterburner_closing_snapshots.captured_at <= $8::timestamptz
+             AND afterburner_closing_snapshots.method IN ('live_quote', 'closing_minute')
+           )`,
           [snapshot.sessionDate, snapshot.price, snapshot.cutoffAt,
-            snapshot.quoteAt, snapshot.capturedAt, snapshot.method],
+            snapshot.quoteAt, snapshot.capturedAt, snapshot.method,
+            session.regularCloseAt, new Date(now() + 60_000).toISOString()],
         );
       }
-      // Use the DB winner under cross-instance races; never an unpersisted price.
-      if (missing.length) return readOnly(seed);
+      // Re-read the DB winner under races; never use an unpersisted price.
+      return readOnly(seed);
     }
     return composeRecordedHistory(seed, snapshots, now());
   }

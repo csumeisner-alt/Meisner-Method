@@ -57,7 +57,10 @@ test("missing snapshot leaves an explicit gap; later quotes cannot fill or skip 
 test("snapshot provenance and expired calendars fail closed", () => {
   const { seed, quote, cutoff } = fixture();
   const saved = selectClosingSnapshot(quote(), seed.calendar[1]!, cutoff + 1_000)!;
-  assert.throws(() => composeRecordedHistory(seed, [{ ...saved, quoteAt: "2026-12-03T21:30:00Z" }], cutoff + 1_000));
+  const invalid = composeRecordedHistory(seed, [{ ...saved, quoteAt: "2026-12-03T20:58:00Z" }], cutoff + 1_000);
+  assert.equal(invalid.latestCompletedSession, "2026-12-02");
+  assert.equal(invalid.awaitingSnapshotSession, "2026-12-03");
+  assert.equal(invalid.candles.at(-1)?.close, 680);
   assert.throws(() => composeRecordedHistory(seed, [saved], Date.parse("2027-01-01T00:00:00Z")));
 });
 
@@ -105,6 +108,47 @@ test("PostgreSQL snapshots persist once across instances and restarts without re
       ('2026-12-03', 999, '2026-12-03T21:00Z', '2026-12-03T20:59Z', '2026-12-03T21:01Z', 'closing_minute')
       ON CONFLICT (session_date) DO NOTHING`);
     assert.equal((await restarted()).candles.at(-1)?.close, 678.5);
+    // A malformed persisted price remains a gap, but a validated candidate may repair it.
+    await db.query(
+      "UPDATE afterburner_closing_snapshots SET price = 'NaN'::double precision WHERE session_date = '2026-12-03'",
+    );
+    let recoveryQuotes = 0;
+    let competingQuotes = 0;
+    let releaseQuotes!: () => void;
+    const bothQuotesReady = new Promise<void>((resolve) => { releaseQuotes = resolve; });
+    const recovery = createRecordedHistoryProvider({
+      db,
+      ...dependencies,
+      quote: async () => {
+        recoveryQuotes++;
+        if (recoveryQuotes + competingQuotes === 2) releaseQuotes();
+        await bothQuotesReady;
+        return quote(679);
+      },
+    });
+    const competingRecovery = createRecordedHistoryProvider({
+      db: db2,
+      ...dependencies,
+      quote: async () => {
+        competingQuotes++;
+        if (recoveryQuotes + competingQuotes === 2) releaseQuotes();
+        await bothQuotesReady;
+        return quote(680);
+      },
+    });
+    const [repaired, competingResult] = await Promise.all([recovery(), competingRecovery()]);
+    assert.equal(repaired.latestCompletedSession, "2026-12-03");
+    assert.ok([679, 680].includes(repaired.candles.at(-1)!.close));
+    assert.equal(competingResult.candles.at(-1)?.close, repaired.candles.at(-1)?.close);
+    assert.equal(recoveryQuotes, 1);
+    assert.equal(competingQuotes, 1);
+    assert.equal((await db.query("SELECT * FROM afterburner_closing_snapshots")).rows.length, 1);
+    // Once repaired, the replacement is immutable and is not fetched again.
+    assert.equal((await recovery()).candles.at(-1)?.close, repaired.candles.at(-1)?.close);
+    assert.equal(recoveryQuotes, 1);
+    assert.equal(Number((await db.query(
+      "SELECT price FROM afterburner_closing_snapshots WHERE session_date = '2026-12-03'",
+    )).rows[0].price), repaired.candles.at(-1)?.close);
   } finally {
     await db.end(); await db2.end();
     await admin.query(`DROP SCHEMA ${schema} CASCADE`); await admin.end();
