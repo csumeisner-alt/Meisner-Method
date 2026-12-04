@@ -254,6 +254,32 @@ test("one qualifying completed close remains pending and does not enqueue a noti
   assert.equal(pool.statements.some((sql) => sql.includes("INSERT INTO afterburner_notification_outbox")), false);
 });
 
+test("valid recovered history restores availability and emits a transition only once", async () => {
+  const pool = new FakeStrategyPool();
+  await runAfterburnerV5Cycle(
+    pool,
+    history([...Array(99).fill(100), 101, 101]),
+    () => new Date(FIXED_NOW),
+  );
+  await markAfterburnerDataUnavailable(pool, () => new Date(FIXED_NOW), false);
+  assert.equal(pool.state?.["data_status"], "unavailable");
+
+  const recoveredHistory = history([...Array(99).fill(100), 101, 101, 90, 90]);
+  const recovered = await runAfterburnerV5Cycle(
+    pool,
+    recoveredHistory,
+    () => new Date(FIXED_NOW),
+  );
+  assert.equal(recovered.state.dataStatus, "available");
+  assert.equal(recovered.state.currentPosition, "VOO");
+  assert.equal(recovered.signals.length, 1);
+  assert.equal([...pool.ledgerRows.values()].filter((row) => row[12] === "live_worker").length, 1);
+
+  await runAfterburnerV5Cycle(pool, recoveredHistory, () => new Date(FIXED_NOW));
+  assert.equal([...pool.ledgerRows.values()].filter((row) => row[12] === "live_worker").length, 1);
+  assert.equal(pool.statements.filter((sql) => sql.includes("INSERT INTO afterburner_notification_outbox")).length, 1);
+});
+
 test("PostgreSQL DATE values are restored as calendar days", async () => {
   const state = await readAfterburnerStrategyState({
     query: async () => ({

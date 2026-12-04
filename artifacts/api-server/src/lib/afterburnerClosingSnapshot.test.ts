@@ -50,6 +50,16 @@ test("missing, null, duplicate, old or wrong-symbol cutoff data is never substit
   const wrong = closingPayload();
   wrong.chart.result[0]!.meta.symbol = "SPXL";
   assert.equal(selectClosingSnapshot(wrong, winterSession, late), null);
+  const invalidPrice = closingPayload();
+  (invalidPrice.chart.result[0]!.indicators.quote[0]!.close as unknown[])[1] = Number.NaN;
+  assert.equal(selectClosingSnapshot(invalidPrice, winterSession, late), null);
+  const futureQuote = closingPayload();
+  futureQuote.chart.result[0]!.meta.regularMarketTime = Date.parse(winterSession.cutoffAt) / 1000 + 1;
+  assert.equal(
+    selectClosingSnapshot(futureQuote, winterSession, Date.parse(winterSession.cutoffAt) + 1_000)?.method,
+    "closing_minute",
+    "a future live quote is rejected while a separately validated final minute remains eligible",
+  );
 });
 
 test("3pm Central cutoff follows daylight saving time, independent of other worker jobs", () => {
@@ -66,4 +76,20 @@ test("early-close trading days use the last regular quote at the fixed 3pm cutof
   const payload = closingPayload();
   payload.chart.result[0]!.meta.regularMarketTime = Date.parse(session.regularCloseAt) / 1000 - 1;
   assert.equal(selectClosingSnapshot(payload, session, Date.parse(session.cutoffAt) + 1_000)?.price, 678.5);
+
+  const regularEnd = Date.parse(session.regularCloseAt) / 1000;
+  const afterHours = {
+    chart: { result: [{
+      meta: { symbol: "VOO", regularMarketPrice: 901, regularMarketTime: regularEnd + 60 },
+      timestamp: [regularEnd - 120, regularEnd - 60, regularEnd, regularEnd + 60],
+      indicators: { quote: [{ close: [677, 678.5, 888, 901] }] },
+    }] },
+  };
+  const recovered = selectClosingSnapshot(
+    afterHours,
+    session,
+    Date.parse(session.cutoffAt) + 10 * 60_000,
+  );
+  assert.equal(recovered?.price, 678.5);
+  assert.equal(recovered?.method, "closing_minute");
 });

@@ -23,17 +23,30 @@ export function startClosingSnapshotLoop(deps: {
   let evaluatedAt = -Infinity;
   const now = deps.now ?? Date.now;
   async function tick() {
+    let history: ValidatedAfterburnerHistory | undefined;
     try {
-      const history = await deps.capture();
-      if (!history.awaitingSnapshotSession
-        && (history.latestCompletedSession !== evaluatedSession || now() - evaluatedAt >= 60_000)) {
+      history = await deps.capture();
+    } catch (error) {
+      deps.onError(error);
+    }
+
+    if (history && !history.awaitingSnapshotSession
+      && (history.latestCompletedSession !== evaluatedSession || now() - evaluatedAt >= 60_000)) {
+      try {
         await deps.evaluate();
-        await deps.deliver();
         // Retry evaluation every minute as well; a concurrent five-minute
         // strategy cycle may have been in flight when evaluate() was called.
         evaluatedSession = history.latestCompletedSession;
         evaluatedAt = now();
+      } catch (error) {
+        deps.onError(error);
       }
+    }
+
+    // The durable outbox is independent of market-data availability. Continue
+    // draining it after capture failures or while a cutoff snapshot is missing.
+    try {
+      await deps.deliver();
     } catch (error) {
       deps.onError(error);
     } finally {
