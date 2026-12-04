@@ -222,6 +222,37 @@ test("a confirmed above-SMA transition generates BUY and repeated closes do not 
   assert.deepEqual(repeated.signals, []);
 });
 
+test("an unpublished newer official close is carried through only when it is a later date", () => {
+  const valid = makeHistory(Array.from({ length: 101 }, () => 100));
+  const later = new Date(Date.parse(`${valid.latestCompletedSession}T00:00:00.000Z`) + 86_400_000)
+    .toISOString().slice(0, 10);
+  const accepted = validateAfterburnerHistory({ ...valid, awaitingOfficialCloseSession: later }, FIXED_NOW);
+  assert.equal(accepted.awaitingOfficialCloseSession, later);
+  assert.equal(accepted.latestCompletedSession, valid.latestCompletedSession);
+  assert.equal(validateAfterburnerHistory(valid, FIXED_NOW).awaitingOfficialCloseSession, undefined);
+  assert.throws(
+    () => validateAfterburnerHistory({
+      ...valid,
+      awaitingOfficialCloseSession: valid.latestCompletedSession,
+    }, FIXED_NOW),
+    /pending official VOO close/,
+  );
+  assert.throws(
+    () => validateAfterburnerHistory({ ...valid, awaitingOfficialCloseSession: "12/04/2026" }, FIXED_NOW),
+    /pending official VOO close/,
+  );
+});
+
+test("history that lags the saved session keeps the saved state without regressing", () => {
+  const longer = validate([...Array(120).fill(100), 99]);
+  const lagging = validate(Array(120).fill(100));
+  const saved = initializedState(longer, "VOO", "below", longer.latestCompletedSession);
+  const result = advanceAfterburnerState(lagging, saved, () => new Date(FIXED_NOW));
+  assert.deepEqual(result.state, saved);
+  assert.equal(result.signals.length, 0);
+  assert.equal(result.reason, "no_new_sessions");
+});
+
 test("incomplete, stale, duplicate, and intraday history is rejected", () => {
   const valid = makeHistory(Array.from({ length: 101 }, () => 100));
   assert.throws(

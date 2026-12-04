@@ -501,7 +501,9 @@ export default function OperationFastAndFuriousScreen() {
                     {strategy?.freshnessStatus === 'stale' ? 'STALE DATA' : 'DATA UNAVAILABLE'}
                   </Text>
                   <Text style={[styles.body, { color: colors.mutedForeground }]}>
-                    {strategy?.initializationStatus === 'manual_initialization_required'
+                    {strategy?.awaitingOfficialCloseSession
+                      ? `Waiting for Yahoo to publish the official VOO close for ${formatSessionDate(strategy.awaitingOfficialCloseSession)}. Validated data runs through ${formatSessionDate(strategy.latestCompletedSession)}; no close is being estimated.`
+                      : strategy?.initializationStatus === 'manual_initialization_required'
                       ? 'Historical VOO data could not establish a confirmed V5 starting position. Choose the shared baseline manually; this does not describe anyone’s holdings.'
                       : strategy?.freshnessStatus === 'stale'
                         ? 'The saved position is not current. Waiting for validated daily VOO data and strategy state to catch up.'

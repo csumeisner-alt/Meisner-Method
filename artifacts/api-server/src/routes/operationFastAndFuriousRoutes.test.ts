@@ -460,6 +460,44 @@ test("dashboard exposes one pending qualifying close and next session without pr
   );
 });
 
+test("an unpublished newest official close shows prior-session data as stale, not current", async () => {
+  const history = {
+    ...dashboardHistory(),
+    awaitingOfficialCloseSession: "2026-12-04",
+  } as ValidatedAfterburnerHistory;
+  const state: AfterburnerStrategyState = {
+    ...unavailableState(),
+    initializationStatus: "initialized",
+    dataStatus: "available",
+    currentPosition: "VOO",
+    lastProcessedSession: history.latestCompletedSession,
+    latestCompletedSession: history.latestCompletedSession,
+  };
+  await withApi(
+    async () => null,
+    () => "7373",
+    async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/operation-fast-and-furious/dashboard`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-operation-client-id": CLIENT_ID },
+        body: JSON.stringify({ pin: "7373" }),
+      });
+      const body = await response.json() as any;
+      assert.equal(body.chartStatus, "available");
+      assert.ok(body.chartPoints.length > 0);
+      assert.equal(body.strategy.status, "data_unavailable");
+      assert.equal(body.strategy.freshnessStatus, "stale");
+      assert.equal(body.strategy.awaitingOfficialCloseSession, "2026-12-04");
+      assert.equal(body.strategy.currentPosition, null);
+      assert.equal(body.strategy.latestClosePrice, history.candles.at(-1)?.close);
+    },
+    DEFAULT_NOW,
+    async () => state,
+    undefined,
+    async () => history,
+  );
+});
+
 test("stale and missing history never exposes an old position as current", async () => {
   const history = dashboardHistory();
   const staleState: AfterburnerStrategyState = {

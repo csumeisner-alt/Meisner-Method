@@ -102,3 +102,4 @@
 - [OpenAPI codegen validation](api-spec-codegen.md) — keep path params and object schemas explicit; recheck the generated Zod barrel and library types after Orval runs.
 - [Live Event Arena leaderboards](event-arena-live-leaderboards.md) — opted-in standings should refresh every two minutes and on manual refresh, for all visible participants.
 - [Operation Fast and Furious](operation-fast-and-furious.md) — official AFTERBURNER V5 rules, silent historical baseline, append-only ledger, and notification boundaries.
+- [Yahoo daily close lag](yahoo-daily-close-lag.md) — newest completed close can be NaN for hours; validate through prior session as STALE, never mark manual-init on transient errors.

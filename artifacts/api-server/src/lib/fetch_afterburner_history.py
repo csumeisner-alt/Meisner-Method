@@ -19,6 +19,10 @@ MAX_YAHOO_CACHE_AGE_SECONDS = 30
 MAX_YAHOO_RESPONSE_AGE_SECONDS = 120
 
 
+class ProviderCloseLagError(ValueError):
+    """Only the newest completed session lacks Yahoo's official daily close."""
+
+
 def epoch_seconds(value):
     if value.tzinfo is None:
         raise ValueError("VOO daily candle timestamp has no timezone")
@@ -77,6 +81,8 @@ def validate_daily_rows(history, calendar, latest_completed_session):
         except (TypeError, ValueError):
             close = None
         if close is None or not math.isfinite(close) or close <= 0:
+            if session_date == latest_date:
+                raise ProviderCloseLagError(f"The completed VOO close is invalid for {session_date}")
             raise ValueError(f"The completed VOO close is invalid for {session_date}")
         if session_date in rows_by_date:
             raise ValueError(f"Yahoo returned duplicate VOO daily candles for {session_date}")
@@ -103,11 +109,35 @@ def validate_daily_rows(history, calendar, latest_completed_session):
     missing = [session for session in expected_sessions if session not in rows_by_date]
     if missing:
         sample = ", ".join(missing[:3])
+        if missing == [latest_date]:
+            raise ProviderCloseLagError(f"VOO daily history is missing completed XNYS sessions: {sample}")
         raise ValueError(f"VOO daily history is missing completed XNYS sessions: {sample}")
     if expected_sessions[-1] != latest_date:
         raise ValueError("The XNYS calendar did not return the latest completed session")
 
     return expected_sessions, [rows_by_date[session] for session in expected_sessions]
+
+
+def validate_daily_rows_allowing_close_lag(history, calendar, latest_completed_session, now):
+    """Validate history, tolerating only a not-yet-published newest official close.
+
+    Yahoo can list a completed session's daily candle without its close for a
+    while after the bell. That session is then excluded (never estimated) and
+    history is validated through the previous completed session. The allowance
+    ends at the next session's open; after that the gap fails closed.
+    """
+    try:
+        expected, candles = validate_daily_rows(history, calendar, latest_completed_session)
+        return latest_completed_session, expected, candles, None
+    except ProviderCloseLagError:
+        next_open = calendar.session_open(
+            calendar.next_session(latest_completed_session),
+        ).to_pydatetime().astimezone(timezone.utc)
+        if now >= next_open:
+            raise
+    previous_session = calendar.previous_session(latest_completed_session)
+    expected, candles = validate_daily_rows(history, calendar, previous_session)
+    return previous_session, expected, candles, latest_completed_session.date().isoformat()
 
 
 def validate_yahoo_freshness(
@@ -225,14 +255,16 @@ def fetch_history(now=None):
     if history.empty:
         raise ValueError("Yahoo returned no VOO daily history")
 
-    expected_sessions, candles = validate_daily_rows(history, calendar, latest_session)
+    latest_session, expected_sessions, candles, awaiting_session = (
+        validate_daily_rows_allowing_close_lag(history, calendar, latest_session, current_time)
+    )
     freshness = fetch_yahoo_freshness(
         calendar,
         latest_session,
         candles[-1]["close"],
         datetime.now(timezone.utc),
     )
-    return {
+    result = {
         "symbol": "VOO",
         "source": "Yahoo Finance",
         "timezone": TIME_ZONE,
@@ -243,6 +275,9 @@ def fetch_history(now=None):
         "candles": candles,
         **freshness,
     }
+    if awaiting_session:
+        result["awaitingOfficialCloseSession"] = awaiting_session
+    return result
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ from fetch_afterburner_history import (
     get_latest_completed_session,
     validate_yahoo_freshness,
     validate_daily_rows,
+    validate_daily_rows_allowing_close_lag,
 )
 
 
@@ -164,6 +165,44 @@ class AfterburnerHistoryTests(unittest.TestCase):
         invalid = make_history(["2026-12-02"], [float("nan")])
         with self.assertRaisesRegex(ValueError, "close is invalid"):
             validate_daily_rows(invalid, CALENDAR, latest)
+
+    def test_unpublished_newest_close_validates_through_prior_session_until_next_open(self):
+        dates = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03"]
+        history = make_history(dates, [100.0, 101.0, 102.0, float("nan")])
+        latest = CALENDAR.date_to_session("2026-12-03", direction="none")
+        evening = datetime.fromisoformat("2026-12-03T20:15:00-05:00")
+        effective, expected, candles, awaiting = validate_daily_rows_allowing_close_lag(
+            history, CALENDAR, latest, evening,
+        )
+        self.assertEqual(effective.date().isoformat(), "2026-12-02")
+        self.assertEqual(expected, dates[:3])
+        self.assertEqual(candles[-1]["close"], 102.0)
+        self.assertEqual(awaiting, "2026-12-03")
+
+        missing_row = make_history(dates[:3], [100.0, 101.0, 102.0])
+        _, expected, _, awaiting = validate_daily_rows_allowing_close_lag(
+            missing_row, CALENDAR, latest, evening,
+        )
+        self.assertEqual(expected, dates[:3])
+        self.assertEqual(awaiting, "2026-12-03")
+
+        next_open = datetime.fromisoformat("2026-12-04T09:30:00-05:00")
+        with self.assertRaisesRegex(ValueError, "close is invalid for 2026-12-03"):
+            validate_daily_rows_allowing_close_lag(history, CALENDAR, latest, next_open)
+
+    def test_close_lag_allowance_never_covers_an_older_gap(self):
+        history = make_history(
+            ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03"],
+            [100.0, float("nan"), 102.0, float("nan")],
+        )
+        latest = CALENDAR.date_to_session("2026-12-03", direction="none")
+        evening = datetime.fromisoformat("2026-12-03T20:15:00-05:00")
+        with self.assertRaisesRegex(ValueError, "close is invalid for 2026-12-01"):
+            validate_daily_rows_allowing_close_lag(history, CALENDAR, latest, evening)
+
+        gap = make_history(["2026-11-30", "2026-12-02"], [100.0, 102.0])
+        with self.assertRaisesRegex(ValueError, "missing completed XNYS sessions: 2026-12-01"):
+            validate_daily_rows_allowing_close_lag(gap, CALENDAR, latest, evening)
 
 
 if __name__ == "__main__":

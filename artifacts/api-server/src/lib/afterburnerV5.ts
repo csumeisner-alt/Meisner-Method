@@ -34,6 +34,8 @@ export interface ValidatedAfterburnerHistory {
   latestCompletedSession: string;
   expectedSessions: string[];
   candles: AfterburnerDailyClose[];
+  /** Newer completed session whose official close the provider has not published yet. */
+  awaitingOfficialCloseSession?: string;
 }
 
 export interface AfterburnerSignal {
@@ -213,6 +215,13 @@ export function validateAfterburnerHistory(
   if (Math.abs(candles.at(-1)!.close - (input["crossCheckClose"] as number)) > 0.000001) {
     throw new InvalidAfterburnerHistoryError("The latest VOO close does not match Yahoo's fresh daily-chart cross-check.");
   }
+  const awaiting = input["awaitingOfficialCloseSession"];
+  if (
+    awaiting !== undefined
+    && (!isCalendarDate(awaiting) || awaiting <= (input["latestCompletedSession"] as string))
+  ) {
+    throw new InvalidAfterburnerHistoryError("The pending official VOO close date is invalid.");
+  }
 
   return {
     symbol: "VOO",
@@ -229,6 +238,7 @@ export function validateAfterburnerHistory(
     latestCompletedSession: input["latestCompletedSession"],
     expectedSessions: expectedSessions as string[],
     candles,
+    ...(typeof awaiting === "string" ? { awaitingOfficialCloseSession: awaiting } : {}),
   };
 }
 
@@ -359,6 +369,16 @@ export function advanceAfterburnerState(
 ): AfterburnerEngineResult {
   if (persisted.initializationStatus !== "initialized" || !persisted.currentPosition) {
     return initializeAfterburnerFromHistory(history, now);
+  }
+
+  if (
+    persisted.lastProcessedSession
+    && persisted.lastProcessedSession > history.latestCompletedSession
+  ) {
+    // The provider is temporarily behind the already-processed session (for
+    // example, an official close briefly published then withdrawn). Keep the
+    // saved state as-is; never regress or re-evaluate older sessions.
+    return { state: { ...persisted }, signals: [], initializedFromHistory: false, reason: "no_new_sessions" };
   }
 
   const state: AfterburnerStrategyState = {

@@ -3100,6 +3100,11 @@ components:
         freshnessStatus:
           type: string
           enum: [fresh, stale, unavailable]
+        awaitingOfficialCloseSession:
+          type: string
+          format: date
+          nullable: true
+          description: Completed session whose official VOO close the provider has not published yet; data stops at the prior session.
         latestClosePrice:
           type: number
           nullable: true

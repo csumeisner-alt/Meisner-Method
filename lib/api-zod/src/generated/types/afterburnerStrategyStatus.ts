@@ -23,6 +23,8 @@ export interface AfterburnerStrategyStatus {
   lastSignal: AfterburnerStrategySignal | null;
   updatedAt: Date | null;
   freshnessStatus: AfterburnerStrategyStatusFreshnessStatus;
+  /** Completed session whose official VOO close the provider has not published yet; data stops at the prior session. */
+  awaitingOfficialCloseSession?: Date | null;
   /** @exclusiveMinimum 0 */
   latestClosePrice: number | null;
   /** @exclusiveMinimum 0 */

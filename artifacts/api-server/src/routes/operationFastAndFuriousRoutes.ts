@@ -282,7 +282,11 @@ function buildDashboardStrategyStatus(
   strategyUnavailable: boolean,
 ) {
   const latestMetrics = history ? summarizeLatestClose(history) : null;
+  // While the provider has not published the newest official close, the
+  // validated data is one session behind: show it as stale, never as current.
+  const awaitingOfficialCloseSession = history?.awaitingOfficialCloseSession ?? null;
   const storedStateMatchesLatest = !!history
+    && !awaitingOfficialCloseSession
     && strategyState.initializationStatus === "initialized"
     && strategyState.dataStatus === "available"
     && strategyState.latestCompletedSession === history.latestCompletedSession
@@ -291,7 +295,8 @@ function buildDashboardStrategyStatus(
     ? historyStatus === "stale" ? "stale" as const : "unavailable" as const
     : strategyUnavailable
       ? "unavailable" as const
-      : strategyState.initializationStatus === "initialized" && !storedStateMatchesLatest
+      : awaitingOfficialCloseSession
+        || (strategyState.initializationStatus === "initialized" && !storedStateMatchesLatest)
         ? "stale" as const
         : "fresh" as const;
   return {
@@ -301,6 +306,7 @@ function buildDashboardStrategyStatus(
     pendingDirection: storedStateMatchesLatest ? strategyState.pendingDirection : null,
     pendingSession: storedStateMatchesLatest ? strategyState.pendingSession : null,
     freshnessStatus,
+    awaitingOfficialCloseSession,
     latestClosePrice: latestMetrics?.closePrice ?? null,
     latestSma100: latestMetrics?.sma100 ?? null,
     qualifyingCloseCount: latestMetrics?.qualifyingCloseCount ?? null,

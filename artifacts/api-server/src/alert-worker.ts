@@ -212,7 +212,10 @@ async function runAfterburnerStrategyCycle(): Promise<void> {
         && /stale/i.test(error.message)
         ? "stale_data"
         : "market_data_unavailable";
-      await markAfterburnerUnavailableSafely(error instanceof InvalidAfterburnerHistoryError);
+      // A failed or rejected fetch is transient provider state, not proof that
+      // history cannot establish a V5 regime; keep automatic initialization
+      // eligible for the next cycle instead of demanding a manual baseline.
+      await markAfterburnerUnavailableSafely(false);
       await recordAfterburnerHealthIssueSafely(issue);
       logger.warn(
         { err: error, issue },
@@ -233,6 +236,10 @@ async function runAfterburnerStrategyCycle(): Promise<void> {
 
     if (result.state.dataStatus !== "available") {
       await recordAfterburnerHealthIssueSafely("market_data_unavailable");
+    } else if (history.awaitingOfficialCloseSession) {
+      // Validated through the prior session only; the newest official close
+      // is still unpublished, so the data is stale until it arrives.
+      await recordAfterburnerHealthIssueSafely("stale_data");
     } else {
       for (const issue of afterburnerHealthIssues()) {
         await resolveAfterburnerHealthIssue(pool, issue).catch((error) => {
@@ -258,7 +265,7 @@ async function runAfterburnerStrategyCycle(): Promise<void> {
       );
     }
   } catch (error) {
-    await markAfterburnerUnavailableSafely(error instanceof InvalidAfterburnerHistoryError);
+    await markAfterburnerUnavailableSafely(false);
     await recordAfterburnerHealthIssueSafely("evaluation_failure");
     logger.warn({ err: error }, "[afterburner] strategy cycle failed; no signal generated");
   } finally {
