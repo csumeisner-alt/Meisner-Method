@@ -179,6 +179,17 @@ test("stale freshness metadata is rejected before the state row can emit or stor
   assert.equal(pool.statements.length, 0);
 });
 
+test("an uncaptured cutoff price cannot initialize, advance, or enqueue signals", async () => {
+  const pool = new FakeStrategyPool();
+  const raw = history([...Array(99).fill(100), 101, 101]);
+  await assert.rejects(runAfterburnerV5Cycle(pool, {
+    ...raw, source: "Meisner Method recorded closes", priceBasis: "live_quote_cutoff",
+    baselineThroughSession: raw.latestCompletedSession, latestPriceSource: "historical_baseline",
+    awaitingSnapshotSession: "2026-12-04",
+  }, () => new Date(FIXED_NOW)), /has not been recorded/);
+  assert.equal(pool.statements.length, 0);
+});
+
 test("a later two-close transition persists one SELL signal and the VOO target", async () => {
   const pool = new FakeStrategyPool();
   await runAfterburnerV5Cycle(

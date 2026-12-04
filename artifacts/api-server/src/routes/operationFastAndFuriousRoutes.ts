@@ -1,7 +1,7 @@
 import { Router } from "express";
 import pg from "pg";
 import { fetchYahooChartPrice } from "../lib/marketPrice.ts";
-import { fetchAfterburnerHistory } from "../lib/afterburnerHistoryProvider.ts";
+import { fetchRecordedAfterburnerHistory as fetchAfterburnerHistory } from "../lib/afterburnerRecordedHistoryProvider.ts";
 import { logger } from "../lib/logger.ts";
 import {
   AFTERBURNER_SMA_PERIOD,
@@ -273,7 +273,6 @@ export function createOperationFastAndFuriousRouter(
   return router;
 }
 
-const AFTERBURNER_CHART_MAX_POINTS = 900;
 
 function buildDashboardStrategyStatus(
   strategyState: AfterburnerStrategyState,
@@ -285,8 +284,10 @@ function buildDashboardStrategyStatus(
   // While the provider has not published the newest official close, the
   // validated data is one session behind: show it as stale, never as current.
   const awaitingOfficialCloseSession = history?.awaitingOfficialCloseSession ?? null;
+  const awaitingSnapshotSession = history?.awaitingSnapshotSession ?? null;
   const storedStateMatchesLatest = !!history
     && !awaitingOfficialCloseSession
+    && !awaitingSnapshotSession
     && strategyState.initializationStatus === "initialized"
     && strategyState.dataStatus === "available"
     && strategyState.latestCompletedSession === history.latestCompletedSession
@@ -295,7 +296,7 @@ function buildDashboardStrategyStatus(
     ? historyStatus === "stale" ? "stale" as const : "unavailable" as const
     : strategyUnavailable
       ? "unavailable" as const
-      : awaitingOfficialCloseSession
+      : awaitingOfficialCloseSession || awaitingSnapshotSession
         || (strategyState.initializationStatus === "initialized" && !storedStateMatchesLatest)
         ? "stale" as const
         : "fresh" as const;
@@ -303,10 +304,22 @@ function buildDashboardStrategyStatus(
     ...toAfterburnerDashboardState(strategyState),
     status: storedStateMatchesLatest ? "ready" as const : "data_unavailable" as const,
     currentPosition: storedStateMatchesLatest ? strategyState.currentPosition : null,
+    lastKnownPosition: strategyState.initializationStatus === "initialized"
+      ? strategyState.currentPosition
+      : null,
+    positionAsOfSession: strategyState.initializationStatus === "initialized"
+      ? strategyState.lastProcessedSession
+      : null,
     pendingDirection: storedStateMatchesLatest ? strategyState.pendingDirection : null,
     pendingSession: storedStateMatchesLatest ? strategyState.pendingSession : null,
     freshnessStatus,
     awaitingOfficialCloseSession,
+    awaitingSnapshotSession,
+    priceBasis: history?.priceBasis ?? null,
+    baselineThroughSession: history?.baselineThroughSession ?? null,
+    latestPriceSource: history?.latestPriceSource ?? null,
+    latestPriceObservedAt: history?.latestPriceObservedAt ?? null,
+    latestPriceCapturedAt: history?.latestPriceCapturedAt ?? null,
     latestClosePrice: latestMetrics?.closePrice ?? null,
     latestSma100: latestMetrics?.sma100 ?? null,
     qualifyingCloseCount: latestMetrics?.qualifyingCloseCount ?? null,
@@ -317,18 +330,13 @@ function buildDashboardStrategyStatus(
 
 export function buildChartPoints(
   history: ValidatedAfterburnerHistory,
-  signals: readonly AfterburnerSignalHistoryEntry[] = [],
+  _signals: readonly AfterburnerSignalHistoryEntry[] = [],
 ) {
   const smaValues = calculateSma100(history.candles);
-  const signalDates = new Set(signals.map((signal) => signal.confirmationSession));
-  const sampleEvery = Math.max(1, Math.ceil(history.candles.length / AFTERBURNER_CHART_MAX_POINTS));
+  // Transport every completed daily point for exact date inspection at any
+  // range. This is a read-only projection; strategy math and ledger are unchanged.
   return history.candles
     .map((candle, index) => {
-      if (
-        index % sampleEvery !== 0
-        && index !== history.candles.length - 1
-        && !signalDates.has(candle.sessionDate)
-      ) return null;
       const sma100 = smaValues[index];
       if (sma100 == null || !Number.isFinite(sma100) || sma100 <= 0) return null;
       return {

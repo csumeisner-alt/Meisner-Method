@@ -3,7 +3,19 @@ name: Operation Fast and Furious
 description: Official AFTERBURNER 1/V5 strategy rules, bootstrap behavior, and strict trading boundaries.
 ---
 
-AFTERBURNER 1 is the user-facing name for internal strategy V5. Use VOO daily closes and a 100-day simple moving average. Only completed XNYS sessions count. Two consecutive closes below their SMA100 confirm SELL: recommend selling 100% SPXL and buying 100% VOO for the next session's open. Two consecutive closes above confirm BUY: recommend selling 100% VOO and buying 100% SPXL for the next session's open. An exact SMA match breaks confirmation. A single qualifying close is pending only. Generate a signal only when the persistent strategy position changes; never place orders or alter user accounts.
+AFTERBURNER 1 is the user-facing name for internal strategy V5. Use VOO daily closes and a 100-day simple moving average. Only completed XNYS core sessions count. Two consecutive closes below their SMA100 confirm SELL: recommend selling 100% SPXL and buying 100% VOO for the next XNYS core open at 9:30 a.m. ET. Two consecutive closes above confirm BUY: recommend selling 100% VOO and buying 100% SPXL for that next core open. An exact SMA match breaks confirmation. A single qualifying close is pending only. Generate a signal only when the persistent strategy position changes; never place orders or alter user accounts.
+
+**User-defined close rule supersedes official-close publication:** "Whatever that price is at 3pm central time will be considered the closing price regardless of what yahoo publishes." Use the existing VOO live feed, not a paid replacement source or Yahoo's published daily close.
+
+**Why:** The user explicitly corrected repeated misunderstandings: waiting for Yahoo's daily bar defeats the strategy's availability requirement.
+
+**How to apply:** Freeze the pre-cutover historical daily baseline; append immutable app-defined 3pm America/Chicago prices on trading days and use the same saved series for SMA100, confirmation, chart, and notifications. A timestamped final regular-session minute can recover a missed timer; label that provenance. Never substitute a later after-hours price, revise a saved cutoff from a daily bar, or claim an uncaptured price exists. On early-close days retain the regular-session last quote at the requested 3pm cutoff. Historical audit records remain untouched.
+
+**23/5 trading boundary:** The user chose to keep confirmed signals targeted at the 9:30 a.m. ET core open. Overnight sessions do not add strategy observations or change the recommendation target.
+
+**Why:** The user explicitly selected the core open rather than the new 9:00 p.m. ET overnight open.
+
+**How to apply:** Keep the strategy calendar on XNYS core sessions, capture one 3:00 p.m. Central value per core-session date, and retain next-core-open timing. Do not consume overnight quotes as extra closes or signal checks.
 
 For first-time setup, reconstruct the current position from sufficient validated VOO history using the same V5 rules. Initialize SPXL for a confirmed bullish state or VOO for a confirmed bearish state without a signal or notification. If history cannot establish a state, require manual initialization and show DATA UNAVAILABLE until initialized. The PIN-protected fallback sets one shared starting position and must not be offered as a way to reset an initialized strategy. The strategy position is one shared recommendation, not a claim about any user's holdings.
 
@@ -11,7 +23,13 @@ For historical AFTERBURNER 1 audits, use the user's explicit reconstruction conv
 
 **Why:** The user explicitly supplied these official rules and the safe historical-bootstrap requirement.
 
-**How to apply:** Preserve these exact rules; reject incomplete, stale, malformed, or intraday data for signal generation. Do not add filters, brokerage actions, paper-account changes, or notifications as part of the calculation engine.
+**How to apply:** Preserve the SMA/confirmation/position rules. Only the specifically requested 3pm cutoff quote becomes a new daily observation; other intraday, malformed, or missing data cannot generate signals. Do not add brokerage actions or paper-account changes.
+
+**Last-known position display:** Always show the persisted strategy position when one exists, even while daily data is stale or unavailable. Label it as the last saved position, include the session it was processed through, and state that it is not a current recommendation unless freshness is confirmed.
+
+**Why:** The user requires the strategy position to remain visible through data interruptions without implying stale information is current.
+
+**How to apply:** Keep last-known position separate from `currentPosition`; never derive or refresh it from a live quote. Keep freshness warnings prominent.
 
 **Why:** The user specified a reproducible, non-arbitrary initialization convention for historical replay and clarified that it must not be misrepresented as the original backtest methodology.
 

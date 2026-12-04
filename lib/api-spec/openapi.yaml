@@ -3077,6 +3077,16 @@ components:
           type: string
           enum: [SPXL, VOO]
           nullable: true
+        lastKnownPosition:
+          type: string
+          enum: [SPXL, VOO]
+          nullable: true
+          description: Last persisted strategy position; may be stale and must not be treated as current unless freshnessStatus is fresh.
+        positionAsOfSession:
+          type: string
+          format: date
+          nullable: true
+          description: Last completed session processed when the persisted position was evaluated.
         pendingDirection:
           type: string
           enum: [above, below]
@@ -3105,6 +3115,32 @@ components:
           format: date
           nullable: true
           description: Completed session whose official VOO close the provider has not published yet; data stops at the prior session.
+        awaitingSnapshotSession:
+          type: string
+          format: date
+          nullable: true
+          description: Trading session whose 3pm Central live-price snapshot has not been recorded.
+        priceBasis:
+          type: string
+          enum: [live_quote_cutoff]
+          nullable: true
+          description: App-defined daily close from the live VOO feed at 3pm Central, not the official Yahoo daily close.
+        baselineThroughSession:
+          type: string
+          format: date
+          nullable: true
+        latestPriceSource:
+          type: string
+          enum: [historical_baseline, live_quote, closing_minute]
+          nullable: true
+        latestPriceObservedAt:
+          type: string
+          format: date-time
+          nullable: true
+        latestPriceCapturedAt:
+          type: string
+          format: date-time
+          nullable: true
         latestClosePrice:
           type: number
           nullable: true
@@ -3129,6 +3165,8 @@ components:
         - status
         - initializationStatus
         - currentPosition
+        - lastKnownPosition
+        - positionAsOfSession
         - pendingDirection
         - pendingSession
         - latestCompletedSession

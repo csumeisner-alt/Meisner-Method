@@ -18,5 +18,6 @@
 //   export type Post = typeof postsTable.$inferSelect;
 
 export * from "./afterburnerStrategyState";
+export * from "./afterburnerPriceBook";
 export * from "./afterburnerNotifications";
 export * from "./afterburnerPinSecurity";

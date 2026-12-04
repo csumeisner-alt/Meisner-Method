@@ -201,6 +201,9 @@ export async function runAfterburnerV5Cycle(
     rawHistory,
     now().getTime(),
   );
+  if (history.awaitingSnapshotSession) {
+    throw new Error(`The 3pm Central strategy price for ${history.awaitingSnapshotSession} has not been recorded.`);
+  }
   await ensureAfterburnerSignalLedger(pool);
   const client = await pool.connect();
   try {

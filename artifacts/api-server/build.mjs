@@ -165,6 +165,10 @@ buildAll()
         path.resolve(artifactDir, "dist/fetch_afterburner_history.py")
       ),
       copyFile(
+        path.resolve(artifactDir, "src/lib/fetch_afterburner_price_seed.py"),
+        path.resolve(artifactDir, "dist/fetch_afterburner_price_seed.py")
+      ),
+      copyFile(
         path.resolve(artifactDir, "src/lib/afterburner-v5-history-seed.csv"),
         path.resolve(artifactDir, "dist/afterburner-v5-history-seed.csv")
       ),

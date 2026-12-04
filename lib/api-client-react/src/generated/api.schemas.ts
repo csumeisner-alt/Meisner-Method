@@ -1189,6 +1189,17 @@ export const AfterburnerStrategyStatusCurrentPosition = {
   VOO: 'VOO',
 } as const;
 
+/**
+ * Last persisted strategy position; may be stale and must not be treated as current unless freshnessStatus is fresh.
+ */
+export type AfterburnerStrategyStatusLastKnownPosition = typeof AfterburnerStrategyStatusLastKnownPosition[keyof typeof AfterburnerStrategyStatusLastKnownPosition] | null;
+
+
+export const AfterburnerStrategyStatusLastKnownPosition = {
+  SPXL: 'SPXL',
+  VOO: 'VOO',
+} as const;
+
 export type AfterburnerStrategyStatusPendingDirection = typeof AfterburnerStrategyStatusPendingDirection[keyof typeof AfterburnerStrategyStatusPendingDirection] | null;
 
 
@@ -1251,6 +1262,25 @@ export const AfterburnerStrategyStatusFreshnessStatus = {
   unavailable: 'unavailable',
 } as const;
 
+/**
+ * App-defined daily close from the live VOO feed at 3pm Central, not the official Yahoo daily close.
+ */
+export type AfterburnerStrategyStatusPriceBasis = typeof AfterburnerStrategyStatusPriceBasis[keyof typeof AfterburnerStrategyStatusPriceBasis] | null;
+
+
+export const AfterburnerStrategyStatusPriceBasis = {
+  live_quote_cutoff: 'live_quote_cutoff',
+} as const;
+
+export type AfterburnerStrategyStatusLatestPriceSource = typeof AfterburnerStrategyStatusLatestPriceSource[keyof typeof AfterburnerStrategyStatusLatestPriceSource] | null;
+
+
+export const AfterburnerStrategyStatusLatestPriceSource = {
+  historical_baseline: 'historical_baseline',
+  live_quote: 'live_quote',
+  closing_minute: 'closing_minute',
+} as const;
+
 export type AfterburnerStrategyStatusQualifyingDirection = typeof AfterburnerStrategyStatusQualifyingDirection[keyof typeof AfterburnerStrategyStatusQualifyingDirection] | null;
 
 
@@ -1263,6 +1293,10 @@ export interface AfterburnerStrategyStatus {
   status: AfterburnerStrategyStatusStatus;
   initializationStatus: AfterburnerStrategyStatusInitializationStatus;
   currentPosition: AfterburnerStrategyStatusCurrentPosition;
+  /** Last persisted strategy position; may be stale and must not be treated as current unless freshnessStatus is fresh. */
+  lastKnownPosition: AfterburnerStrategyStatusLastKnownPosition;
+  /** Last completed session processed when the persisted position was evaluated. */
+  positionAsOfSession: string | null;
   pendingDirection: AfterburnerStrategyStatusPendingDirection;
   pendingSession: string | null;
   latestCompletedSession: string | null;
@@ -1271,6 +1305,14 @@ export interface AfterburnerStrategyStatus {
   freshnessStatus: AfterburnerStrategyStatusFreshnessStatus;
   /** Completed session whose official VOO close the provider has not published yet; data stops at the prior session. */
   awaitingOfficialCloseSession?: string | null;
+  /** Trading session whose 3pm Central live-price snapshot has not been recorded. */
+  awaitingSnapshotSession?: string | null;
+  /** App-defined daily close from the live VOO feed at 3pm Central, not the official Yahoo daily close. */
+  priceBasis?: AfterburnerStrategyStatusPriceBasis;
+  baselineThroughSession?: string | null;
+  latestPriceSource?: AfterburnerStrategyStatusLatestPriceSource;
+  latestPriceObservedAt?: string | null;
+  latestPriceCapturedAt?: string | null;
   /** @exclusiveMinimum 0 */
   latestClosePrice: number | null;
   /** @exclusiveMinimum 0 */

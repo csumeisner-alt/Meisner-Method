@@ -50,6 +50,14 @@ test("dashboard prioritizes the verified shared position and separates live quot
   assert.match(screen, /Live quotes are separate from completed daily signals/);
   assert.match(screen, /afterburner1-strategy-status/);
   assert.match(screen, /CURRENT RECOMMENDED POSITION/);
+  assert.match(screen, /afterburner1-last-known-position/);
+  assert.match(screen, /LAST SAVED STRATEGY POSITION/);
+  assert.match(screen, /This may not be today’s recommendation/);
+  assert.match(screen, /afterburner1-price-basis/);
+  assert.match(screen, /awaitingSnapshotSession/);
+  assert.match(screen, /VOO STRATEGY CLOSE/);
+  assert.match(screen, /not Yahoo’s published daily close/);
+  assert.match(screen, /status === 401 \? null : previous/);
   assert.match(screen, /strategy\.freshnessStatus === 'fresh'/);
   assert.match(screen, /STALE DATA/);
   assert.match(screen, /DATA UNAVAILABLE/);
@@ -66,6 +74,15 @@ test("chart and signal history use saved daily signals and clearly label reconst
   assert.match(screen, /AfterburnerStrategyChart/);
   assert.match(screen, /chartStatus === 'available'/);
   assert.match(screen, /AFTERBURNER 1 SIGNAL HISTORY/);
+  assert.match(screen, /afterburner1-signal-history-toggle/);
+  assert.match(screen, /accessibilityState=\{\{ expanded: historyPanelExpanded \}\}/);
+  assert.match(screen, /useState\(false\);\s+const \[historyShowAll, setHistoryShowAll\]/);
+  assert.match(screen, /FILTER BY YEAR/);
+  assert.match(screen, /afterburner1-history-year-filters/);
+  assert.match(screen, /availableSignalYears/);
+  assert.match(screen, /filteredSignalHistory/);
+  assert.match(screen, /setHistoryYearFilter\(year\)/);
+  assert.match(screen, /historyShowAll \? filteredSignalHistory : filteredSignalHistory\.slice\(0, 5\)/);
   assert.match(screen, /firstQualifyingSession/);
   assert.match(screen, /confirmationSession/);
   assert.match(screen, /executionSession/);
@@ -109,13 +126,34 @@ test("delivery status is read-only, installation-scoped, and honest about phone 
 
 test("dashboard and chart adapt to compact mobile widths", () => {
   assert.match(screen, /useWindowDimensions/);
+  assert.match(screen, /showsVerticalScrollIndicator=\{false\}/);
   assert.match(screen, /Math\.min\(window\.width - 36, 720\)/);
   assert.match(screen, /flexWrap: 'wrap'/);
   assert.match(screen, /maxWidth: 720/);
   assert.match(screen, /valueLines=\{2\}/);
   assert.match(screen, /metricValueMultiLine/);
   const chart = readSource("../components/AfterburnerStrategyChart.tsx");
-  assert.match(chart, /spreadSignalMarkers/);
-  assert.match(chart, /Math\.abs\(displayY - y\) > 8/);
-  assert.match(chart, /signal\.confirmationSession/);
+  assert.match(chart, /buildChartGeometry/);
+  assert.doesNotMatch(chart, /spreadSignalMarkers|displayY/);
+  assert.match(chart, /sessionTime\(selection\.signal\.confirmationSession\)/);
+  assert.match(chart, /useState<ChartRange>\("1Y"\)/);
+  assert.match(chart, /PanResponder\.create/);
+  assert.match(chart, /onStartShouldSetPanResponder: \(\) => false/);
+  assert.match(chart, /onMoveShouldSetPanResponder: \(_e, g\) => Math\.abs\(g\.dx\) > 6/);
+  assert.match(chart, /getBoundingClientRect/);
+  assert.match(chart, /viewport\?\.scrollY/);
+  assert.match(chart, /signalsOnDate\(ledger, selPoint\.sessionDate\)/);
+  assert.match(chart, /savedPositionAt\(ledger, selPoint\.sessionDate\)/);
+  assert.match(chart, /afterburner-chart-stale/);
+  assert.match(chart, /afterburner1-chart-unavailable/);
+  assert.match(screen, /status=\{chartStatus\}/);
+  const controls = readSource("../components/afterburner-chart/ChartControls.tsx");
+  assert.match(controls, /CHART_RANGES\.map/);
+  assert.match(readSource("../lib/afterburnerChartModel.ts"), /CHART_RANGES = \["1Y", "3Y", "5Y", "ALL"\]/);
+  assert.match(controls, /afterburner-chart-toggle-\$\{it\.key\}/);
+  assert.match(controls, /Show full history/);
+  const inspector = readSource("../components/afterburner-chart/ChartInspector.tsx");
+  for (const label of ["First qualifying", "Confirmed", "Saved close", "Saved SMA100", "Next trading date", "Previous position", "New recommendation"]) {
+    assert.ok(inspector.includes(label));
+  }
 });

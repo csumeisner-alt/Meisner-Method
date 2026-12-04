@@ -21,7 +21,7 @@ export interface AfterburnerDailyClose {
 
 export interface ValidatedAfterburnerHistory {
   symbol: "VOO";
-  source: "Yahoo Finance";
+  source: "Yahoo Finance" | "Meisner Method recorded closes";
   timezone: typeof AFTERBURNER_TIME_ZONE;
   interval: "1d";
   fetchedAt: string;
@@ -36,6 +36,12 @@ export interface ValidatedAfterburnerHistory {
   candles: AfterburnerDailyClose[];
   /** Newer completed session whose official close the provider has not published yet. */
   awaitingOfficialCloseSession?: string;
+  awaitingSnapshotSession?: string;
+  priceBasis?: "live_quote_cutoff";
+  baselineThroughSession?: string;
+  latestPriceSource?: "historical_baseline" | "live_quote" | "closing_minute";
+  latestPriceObservedAt?: string | null;
+  latestPriceCapturedAt?: string | null;
 }
 
 export interface AfterburnerSignal {
@@ -123,9 +129,10 @@ export function validateAfterburnerHistory(
     throw new InvalidAfterburnerHistoryError("The VOO history response is not an object.");
   }
   const input = value as Record<string, unknown>;
+  const recorded = input["source"] === "Meisner Method recorded closes";
   if (
     input["symbol"] !== "VOO"
-    || input["source"] !== "Yahoo Finance"
+    || (!recorded && input["source"] !== "Yahoo Finance")
     || input["timezone"] !== AFTERBURNER_TIME_ZONE
     || input["interval"] !== "1d"
     || !isCalendarDate(input["latestCompletedSession"])
@@ -141,7 +148,7 @@ export function validateAfterburnerHistory(
     || (input["sourceCacheAgeSeconds"] as number) < 0
     || (input["sourceCacheAgeSeconds"] as number) > 30
     || !Number.isInteger(input["sourceMaxAgeSeconds"])
-    || (input["sourceMaxAgeSeconds"] as number) <= 0
+    || (input["sourceMaxAgeSeconds"] as number) < (recorded ? 0 : 1)
     || !Number.isInteger(input["sourceStaleWhileRevalidateSeconds"])
     || (input["sourceStaleWhileRevalidateSeconds"] as number) < 0
     || (input["sourceCacheAgeSeconds"] as number)
@@ -222,10 +229,19 @@ export function validateAfterburnerHistory(
   ) {
     throw new InvalidAfterburnerHistoryError("The pending official VOO close date is invalid.");
   }
+  if (recorded && (
+    input["priceBasis"] !== "live_quote_cutoff"
+    || !isCalendarDate(input["baselineThroughSession"])
+    || (input["baselineThroughSession"] as string) > (input["latestCompletedSession"] as string)
+    || !["historical_baseline", "live_quote", "closing_minute"].includes(String(input["latestPriceSource"]))
+    || (input["awaitingSnapshotSession"] !== undefined
+      && (!isCalendarDate(input["awaitingSnapshotSession"])
+        || input["awaitingSnapshotSession"] <= (input["latestCompletedSession"] as string)))
+  )) throw new InvalidAfterburnerHistoryError("The recorded closing-price provenance is invalid.");
 
   return {
     symbol: "VOO",
-    source: "Yahoo Finance",
+    source: recorded ? "Meisner Method recorded closes" : "Yahoo Finance",
     timezone: AFTERBURNER_TIME_ZONE,
     interval: "1d",
     fetchedAt: new Date(input["fetchedAt"]).toISOString(),
@@ -239,6 +255,15 @@ export function validateAfterburnerHistory(
     expectedSessions: expectedSessions as string[],
     candles,
     ...(typeof awaiting === "string" ? { awaitingOfficialCloseSession: awaiting } : {}),
+    ...(recorded ? {
+      priceBasis: "live_quote_cutoff" as const,
+      baselineThroughSession: input["baselineThroughSession"] as string,
+      latestPriceSource: input["latestPriceSource"] as ValidatedAfterburnerHistory["latestPriceSource"],
+      latestPriceObservedAt: input["latestPriceObservedAt"] as string | null,
+      latestPriceCapturedAt: input["latestPriceCapturedAt"] as string | null,
+      ...(typeof input["awaitingSnapshotSession"] === "string"
+        ? { awaitingSnapshotSession: input["awaitingSnapshotSession"] } : {}),
+    } : {}),
   };
 }
 

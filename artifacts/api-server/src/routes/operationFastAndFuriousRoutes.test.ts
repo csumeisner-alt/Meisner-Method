@@ -4,6 +4,7 @@ import { once } from "node:events";
 import express from "express";
 import { buildChartPoints, createOperationFastAndFuriousRouter } from "./operationFastAndFuriousRoutes.ts";
 import {
+  calculateSma100,
   InvalidAfterburnerHistoryError,
   type AfterburnerStrategyState,
   type ValidatedAfterburnerHistory,
@@ -94,7 +95,7 @@ function signalHistoryFixture(): AfterburnerSignalHistoryEntry[] {
   }];
 }
 
-test("downsampled chart retains the newest completed close and every recorded signal date", () => {
+test("chart transports every warmed-up daily close and original SMA without sampling", () => {
   const history = dashboardHistory(Array.from({ length: 902 }, (_, index) => 600 + index * 0.02));
   const signal = signalHistoryFixture()[0]!;
   const confirmationIndex = 899;
@@ -104,6 +105,13 @@ test("downsampled chart retains the newest completed close and every recorded si
   assert.equal(points.at(-1)?.sessionDate, history.latestCompletedSession);
   assert.equal(points.at(-1)?.closePrice, history.candles.at(-1)?.close);
   assert.ok(points.some((point) => point.sessionDate === signalDate));
+  assert.equal(points.length, history.candles.length - 99);
+  const expectedSmas = calculateSma100(history.candles);
+  for (const [index, point] of points.entries()) {
+    assert.equal(point.sessionDate, history.candles[index + 99]!.sessionDate);
+    assert.equal(point.closePrice, history.candles[index + 99]!.close);
+    assert.equal(point.sma100, expectedSmas[index + 99]);
+  }
 });
 
 async function withApi(
@@ -489,6 +497,8 @@ test("an unpublished newest official close shows prior-session data as stale, no
       assert.equal(body.strategy.freshnessStatus, "stale");
       assert.equal(body.strategy.awaitingOfficialCloseSession, "2026-12-04");
       assert.equal(body.strategy.currentPosition, null);
+      assert.equal(body.strategy.lastKnownPosition, "VOO");
+      assert.equal(body.strategy.positionAsOfSession, history.latestCompletedSession);
       assert.equal(body.strategy.latestClosePrice, history.candles.at(-1)?.close);
     },
     DEFAULT_NOW,
@@ -496,6 +506,39 @@ test("an unpublished newest official close shows prior-session data as stale, no
     undefined,
     async () => history,
   );
+});
+
+test("the app-recorded close is current without a Yahoo daily bar, with explicit provenance", async () => {
+  const history: ValidatedAfterburnerHistory = {
+    ...dashboardHistory(), source: "Meisner Method recorded closes",
+    priceBasis: "live_quote_cutoff", baselineThroughSession: "2026-12-01",
+    latestPriceSource: "closing_minute",
+    latestPriceObservedAt: "2026-12-02T20:59:00Z", latestPriceCapturedAt: "2026-12-02T21:00:02Z",
+  };
+  const state: AfterburnerStrategyState = {
+    ...unavailableState(), initializationStatus: "initialized", dataStatus: "available", currentPosition: "VOO",
+    lastProcessedSession: history.latestCompletedSession, latestCompletedSession: history.latestCompletedSession,
+  };
+  await withApi(async () => 999, () => "7373", async (baseUrl) => {
+    const request = () => fetch(`${baseUrl}/operation-fast-and-furious/dashboard`, {
+      method: "POST", headers: { "content-type": "application/json", "x-operation-client-id": CLIENT_ID },
+      body: JSON.stringify({ pin: "7373" }),
+    });
+    const body = await (await request()).json() as any;
+    assert.equal(body.strategy.freshnessStatus, "fresh");
+    assert.equal(body.strategy.currentPosition, "VOO");
+    assert.equal(body.strategy.priceBasis, "live_quote_cutoff");
+    assert.equal(body.strategy.latestPriceSource, "closing_minute");
+    assert.equal(body.strategy.latestPriceCapturedAt, history.latestPriceCapturedAt);
+    assert.equal(body.strategy.latestClosePrice, history.candles.at(-1)!.close);
+    assert.notEqual(body.strategy.latestClosePrice, 999, "new live quotes must not replace the recorded close");
+    history.awaitingSnapshotSession = "2026-12-03";
+    const missing = await (await request()).json() as any;
+    assert.equal(missing.strategy.freshnessStatus, "stale");
+    assert.equal(missing.strategy.currentPosition, null);
+    assert.equal(missing.strategy.lastKnownPosition, "VOO");
+    assert.equal(missing.strategy.awaitingSnapshotSession, "2026-12-03");
+  }, DEFAULT_NOW, async () => state, undefined, async () => history);
 });
 
 test("stale and missing history never exposes an old position as current", async () => {
@@ -521,6 +564,8 @@ test("stale and missing history never exposes an old position as current", async
       assert.equal(body.chartStatus, "stale");
       assert.equal(body.strategy.freshnessStatus, "stale");
       assert.equal(body.strategy.currentPosition, null);
+      assert.equal(body.strategy.lastKnownPosition, "SPXL");
+      assert.equal(body.strategy.positionAsOfSession, history.latestCompletedSession);
       assert.deepEqual(body.chartPoints, []);
       assert.equal(body.signalHistory[0].type, "SELL");
     },
@@ -544,6 +589,8 @@ test("stale and missing history never exposes an old position as current", async
       assert.equal(body.chartStatus, "unavailable");
       assert.equal(body.strategy.freshnessStatus, "unavailable");
       assert.equal(body.strategy.currentPosition, null);
+      assert.equal(body.strategy.lastKnownPosition, "SPXL");
+      assert.equal(body.strategy.positionAsOfSession, staleState.lastProcessedSession);
       assert.deepEqual(body.chartPoints, []);
     },
     DEFAULT_NOW,

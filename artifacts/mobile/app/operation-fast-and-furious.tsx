@@ -4,6 +4,7 @@ import {
   AppState,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -118,7 +119,9 @@ export default function OperationFastAndFuriousScreen() {
   const [deliveryStatusHasMore, setDeliveryStatusHasMore] = useState(false);
   const deliveryStatusBusyRef = useRef(false);
   const notificationMutationVersionRef = useRef(0);
-  const [historyExpanded, setHistoryExpanded] = useState(false);
+  const [historyPanelExpanded, setHistoryPanelExpanded] = useState(false);
+  const [historyShowAll, setHistoryShowAll] = useState(false);
+  const [historyYearFilter, setHistoryYearFilter] = useState('all');
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -201,10 +204,17 @@ export default function OperationFastAndFuriousScreen() {
         setError('Could not load current prices. Check your connection and try again.');
       }
       setQuotes([]);
-      setStrategy(null);
+      setStrategy((previous) => status === 401 ? null : previous ? {
+        ...previous,
+        status: 'data_unavailable',
+        freshnessStatus: 'unavailable',
+        currentPosition: null,
+        pendingDirection: null,
+        pendingSession: null,
+      } : null);
       setChartStatus('unavailable');
       setChartPoints([]);
-      setSignalHistory([]);
+      if (status === 401) setSignalHistory([]);
       setCheckedAt(null);
       if (status === 401) setAuthorized(false);
       return false;
@@ -311,7 +321,9 @@ export default function OperationFastAndFuriousScreen() {
     setDeliveryStatusItems([]);
     setDeliveryStatusState('idle');
     setDeliveryStatusHasMore(false);
-    setHistoryExpanded(false);
+    setHistoryPanelExpanded(false);
+    setHistoryShowAll(false);
+    setHistoryYearFilter('all');
     setCheckedAt(null);
     setError('');
     resetDashboardMutation();
@@ -343,12 +355,20 @@ export default function OperationFastAndFuriousScreen() {
   const strategyIsCurrent = strategy?.status === 'ready'
     && strategy.freshnessStatus === 'fresh'
     && strategy.currentPosition !== null;
-  const visibleSignals = historyExpanded ? signalHistory : signalHistory.slice(0, 5);
+  const availableSignalYears = [...new Set(signalHistory.flatMap((signal) => {
+    const year = signal.confirmationSession?.slice(0, 4);
+    return year && /^\d{4}$/.test(year) ? [year] : [];
+  }))].sort((left, right) => right.localeCompare(left));
+  const filteredSignalHistory = historyYearFilter === 'all'
+    ? signalHistory
+    : signalHistory.filter((signal) => signal.confirmationSession?.startsWith(historyYearFilter));
+  const visibleSignals = historyShowAll ? filteredSignalHistory : filteredSignalHistory.slice(0, 5);
 
   return (
     <AmericanSteelBackground>
       <KeyboardAwareScrollViewCompat
         style={styles.scroll}
+        showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.content,
           { paddingTop: topInset + 12, paddingBottom: bottomInset + 28 },
@@ -501,7 +521,9 @@ export default function OperationFastAndFuriousScreen() {
                     {strategy?.freshnessStatus === 'stale' ? 'STALE DATA' : 'DATA UNAVAILABLE'}
                   </Text>
                   <Text style={[styles.body, { color: colors.mutedForeground }]}>
-                    {strategy?.awaitingOfficialCloseSession
+                    {strategy?.awaitingSnapshotSession
+                      ? `The 3:00 p.m. Central live-price snapshot for ${formatSessionDate(strategy.awaitingSnapshotSession)} has not been recorded. Retrying the timestamped live feed; a later price will not be substituted.`
+                      : strategy?.awaitingOfficialCloseSession
                       ? `Waiting for Yahoo to publish the official VOO close for ${formatSessionDate(strategy.awaitingOfficialCloseSession)}. Validated data runs through ${formatSessionDate(strategy.latestCompletedSession)}; no close is being estimated.`
                       : strategy?.initializationStatus === 'manual_initialization_required'
                       ? 'Historical VOO data could not establish a confirmed V5 starting position. Choose the shared baseline manually; this does not describe anyone’s holdings.'
@@ -509,6 +531,29 @@ export default function OperationFastAndFuriousScreen() {
                         ? 'The saved position is not current. Waiting for validated daily VOO data and strategy state to catch up.'
                         : 'A current strategy position cannot be verified. No price, SMA100, or position is being estimated.'}
                   </Text>
+                  {strategy?.lastKnownPosition && (
+                    <View
+                      testID="afterburner1-last-known-position"
+                      accessibilityLabel={`Last saved strategy position: 100% ${strategy.lastKnownPosition}, as of ${formatSessionDate(strategy.positionAsOfSession)}. This is not a current recommendation.`}
+                      style={[styles.lastKnownPosition, { borderColor: colors.border }]}
+                    >
+                      <Text style={[styles.lastKnownLabel, { color: colors.gradeCaution, fontFamily: 'Inter_700Bold' }]}>
+                        LAST SAVED STRATEGY POSITION
+                      </Text>
+                      <Text style={[
+                        styles.lastKnownValue,
+                        {
+                          color: strategy.lastKnownPosition === 'SPXL' ? colors.buyColor : colors.primary,
+                          fontFamily: 'Inter_700Bold',
+                        },
+                      ]}>
+                        100% {strategy.lastKnownPosition}
+                      </Text>
+                      <Text style={[styles.strategyMeta, { color: colors.mutedForeground }]}>
+                        Last processed session: {formatSessionDate(strategy.positionAsOfSession)}. This may not be today’s recommendation.
+                      </Text>
+                    </View>
+                  )}
                   {strategy?.initializationStatus === 'manual_initialization_required'
                     && strategy.freshnessStatus === 'fresh' && (
                     <>
@@ -539,6 +584,20 @@ export default function OperationFastAndFuriousScreen() {
                   )}
                 </View>
               )}
+              {strategy?.priceBasis === 'live_quote_cutoff' && (
+                <View testID="afterburner1-price-basis" style={[styles.lastKnownPosition, { borderColor: colors.border }]}>
+                  <Text style={[styles.strategyMeta, { color: colors.mutedForeground }]}>
+                    Strategy close: VOO’s live-feed price at 3:00 p.m. Central on trading days—not Yahoo’s published daily close.
+                    {' '}Historical daily closes are the baseline through {formatSessionDate(strategy.baselineThroughSession ?? null)}.
+                  </Text>
+                  {strategy.latestPriceObservedAt && (
+                    <Text style={[styles.heroFootnote, { color: colors.mutedForeground }]}>
+                      Price observed {formatCheckedAt(strategy.latestPriceObservedAt)} · saved {formatCheckedAt(strategy.latestPriceCapturedAt ?? null)}
+                      {strategy.latestPriceSource === 'closing_minute' ? ' · recovered from the final regular-session minute' : ' · live cutoff snapshot'}
+                    </Text>
+                  )}
+                </View>
+              )}
             </View>
 
             {!!error && <Text testID="operation-fast-and-furious-error" style={[styles.error, { color: colors.destructive }]}>{error}</Text>}
@@ -547,7 +606,7 @@ export default function OperationFastAndFuriousScreen() {
               <View>
                 <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>LIVE MARKET</Text>
                 <Text style={[styles.sectionCaption, { color: colors.mutedForeground }]}>
-                  Live quotes are separate from completed daily signals
+                  Live quotes are separate from completed daily signals; only the saved cutoff price updates V5
                 </Text>
               </View>
               <Text style={[styles.updatedAt, { color: colors.mutedForeground }]}>Checked {formatCheckedAt(checkedAt)}</Text>
@@ -598,7 +657,7 @@ export default function OperationFastAndFuriousScreen() {
 
             <View style={styles.metricsGrid}>
               <MetricCard
-                label="LATEST VOO CLOSE"
+                label={strategy?.priceBasis === 'live_quote_cutoff' ? 'VOO STRATEGY CLOSE' : 'LATEST VOO CLOSE'}
                 value={chartStatus === 'available' && strategy?.latestClosePrice != null
                   ? formatPrice(strategy.latestClosePrice)
                   : chartStatus === 'stale' ? 'STALE DATA' : 'DATA UNAVAILABLE'}
@@ -641,65 +700,120 @@ export default function OperationFastAndFuriousScreen() {
               <View style={styles.panelHeading}>
                 <View>
                   <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>VOO STRATEGY CHART</Text>
-                  <Text style={[styles.sectionCaption, { color: colors.mutedForeground }]}>Completed daily closes · rolling SMA100</Text>
+                  <Text style={[styles.sectionCaption, { color: colors.mutedForeground }]}>Saved strategy closes · rolling SMA100</Text>
                 </View>
-                <Text style={[styles.rangeTag, { color: colors.primary }]}>FULL HISTORY</Text>
               </View>
-              {chartStatus === 'available' && chartPoints.length > 1 ? (
-                <AfterburnerStrategyChart
-                  width={contentWidth - 34}
-                  points={chartPoints}
-                  signals={signalHistory}
-                  colors={colors}
-                />
-              ) : (
-                <View testID="afterburner1-chart-unavailable" style={styles.emptyChart}>
-                  <Feather name={chartStatus === 'stale' ? 'alert-triangle' : 'activity'} size={20} color={colors.mutedForeground} />
-                  <Text style={[styles.body, { color: chartStatus === 'stale' ? colors.gradeCaution : colors.mutedForeground }]}>
-                    {chartStatus === 'stale' ? 'STALE DATA · chart is hidden until refreshed' : 'DATA UNAVAILABLE · no validated chart data'}
-                  </Text>
-                </View>
-              )}
+              <AfterburnerStrategyChart
+                width={contentWidth - 34}
+                points={chartPoints}
+                signals={signalHistory}
+                status={chartStatus}
+                colors={colors}
+              />
               <Text style={[styles.chartCaption, { color: colors.mutedForeground }]}>
-                BUY and SELL markers come from the saved signal ledger. Live quotes never enter the SMA calculation.
+                BUY and SELL markers come from the saved signal ledger. The SMA uses the historical baseline followed by saved 3:00 p.m. Central cutoff prices—not continuously changing quotes.
               </Text>
             </View>
 
             <View testID="afterburner1-signal-history" style={[styles.panel, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <View style={styles.panelHeading}>
-                <View>
+              <Pressable
+                testID="afterburner1-signal-history-toggle"
+                accessibilityRole="button"
+                accessibilityState={{ expanded: historyPanelExpanded }}
+                onPress={() => setHistoryPanelExpanded((expanded) => !expanded)}
+                style={styles.historyPanelToggle}
+              >
+                <View style={styles.historyPanelHeadingCopy}>
                   <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>AFTERBURNER 1 SIGNAL HISTORY</Text>
-                  <Text style={[styles.sectionCaption, { color: colors.mutedForeground }]}>{signalHistory.length} saved transitions · newest first</Text>
+                  <Text style={[styles.sectionCaption, { color: colors.mutedForeground }]}>
+                    {historyPanelExpanded
+                      ? `${filteredSignalHistory.length} ${historyYearFilter === 'all' ? 'saved transitions' : `in ${historyYearFilter}`} · newest first`
+                      : `${signalHistory.length} saved transitions · tap to expand`}
+                  </Text>
                 </View>
-                <Feather name="archive" size={17} color={colors.primary} />
-              </View>
-              {signalHistory.length === 0 ? (
-                <View style={styles.emptyHistory}>
-                  <Text style={[styles.body, { color: colors.mutedForeground }]}>No confirmed signal records are available.</Text>
-                </View>
-              ) : (
-                <>
-                  {visibleSignals.map((signal) => (
-                    <SignalHistoryCard key={signal.signalId} signal={signal} colors={colors} />
-                  ))}
-                  {signalHistory.length > 5 && (
-                    <Pressable
-                      testID="afterburner1-history-toggle"
-                      accessibilityRole="button"
-                      onPress={() => setHistoryExpanded((expanded) => !expanded)}
-                      style={[styles.historyToggle, { borderColor: colors.border }]}
-                    >
-                      <Text style={[styles.historyToggleText, { color: colors.primary, fontFamily: 'Inter_600SemiBold' }]}>
-                        {historyExpanded ? 'SHOW RECENT FIVE' : `SHOW ALL ${signalHistory.length} SIGNALS`}
-                      </Text>
-                      <Feather name={historyExpanded ? 'chevron-up' : 'chevron-down'} size={16} color={colors.primary} />
-                    </Pressable>
-                  )}
-                </>
+                <Feather name={historyPanelExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.primary} />
+              </Pressable>
+              {historyPanelExpanded && (
+                signalHistory.length === 0 ? (
+                  <View style={styles.emptyHistory}>
+                    <Text style={[styles.body, { color: colors.mutedForeground }]}>No confirmed signal records are available.</Text>
+                  </View>
+                ) : (
+                  <>
+                    <View style={styles.historyYearFilterSection}>
+                      <Text style={[styles.historyFilterLabel, { color: colors.mutedForeground, fontFamily: 'Inter_600SemiBold' }]}>FILTER BY YEAR</Text>
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={styles.historyYearFilters}
+                        testID="afterburner1-history-year-filters"
+                      >
+                        {['all', ...availableSignalYears].map((year) => {
+                          const selected = historyYearFilter === year;
+                          return (
+                            <Pressable
+                              key={year}
+                              testID={`afterburner1-history-year-${year}`}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected }}
+                              onPress={() => {
+                                setHistoryYearFilter(year);
+                                setHistoryShowAll(false);
+                              }}
+                              style={[
+                                styles.historyYearChip,
+                                {
+                                  backgroundColor: selected ? colors.primary : colors.background,
+                                  borderColor: selected ? colors.primary : colors.border,
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.historyYearChipText,
+                                  {
+                                    color: selected ? colors.background : colors.foreground,
+                                    fontFamily: selected ? 'Inter_700Bold' : 'Inter_600SemiBold',
+                                  },
+                                ]}
+                              >
+                                {year === 'all' ? 'All years' : year}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </ScrollView>
+                    </View>
+                    {filteredSignalHistory.length === 0 ? (
+                      <View style={styles.emptyHistory}>
+                        <Text style={[styles.body, { color: colors.mutedForeground }]}>No signals are available for this year.</Text>
+                      </View>
+                    ) : (
+                      <>
+                        {visibleSignals.map((signal) => (
+                          <SignalHistoryCard key={signal.signalId} signal={signal} colors={colors} />
+                        ))}
+                        {filteredSignalHistory.length > 5 && (
+                          <Pressable
+                            testID="afterburner1-history-toggle"
+                            accessibilityRole="button"
+                            onPress={() => setHistoryShowAll((showAll) => !showAll)}
+                            style={[styles.historyToggle, { borderColor: colors.border }]}
+                          >
+                            <Text style={[styles.historyToggleText, { color: colors.primary, fontFamily: 'Inter_600SemiBold' }]}>
+                              {historyShowAll ? 'SHOW RECENT FIVE' : `SHOW ALL ${filteredSignalHistory.length} SIGNALS`}
+                            </Text>
+                            <Feather name={historyShowAll ? 'chevron-up' : 'chevron-down'} size={16} color={colors.primary} />
+                          </Pressable>
+                        )}
+                      </>
+                    )}
+                    <Text style={[styles.chartCaption, { color: colors.mutedForeground }]}>
+                      Reconstructed audit records are historical calculations, not live notifications or executed trades.
+                    </Text>
+                  </>
+                )
               )}
-              <Text style={[styles.chartCaption, { color: colors.mutedForeground }]}>
-                Reconstructed audit records are historical calculations, not live notifications or executed trades.
-              </Text>
             </View>
 
             <StrategyRules colors={colors} />
@@ -1043,7 +1157,8 @@ function StrategyRules({ colors }: { colors: ReturnType<typeof useColors> }) {
     'Two consecutive closes below SMA100 recommend 100% VOO.',
     'Two consecutive closes above SMA100 recommend 100% SPXL.',
     'A close equal to SMA100 resets the confirmation count.',
-    'Intraday prices never trigger V5 signals.',
+    'Intraday prices never trigger V5 signals before the 3:00 p.m. Central cutoff.',
+    'Each trading day’s 3:00 p.m. Central live-feed price is saved once as the strategy close; later Yahoo daily bars do not replace it.',
   ];
   return (
     <View style={[styles.rulesPanel, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -1110,6 +1225,9 @@ const styles = StyleSheet.create({
   pendingTitle: { fontSize: 12 },
   unavailableBlock: { gap: 8, paddingTop: 7 },
   unavailableTitle: { fontSize: 12, letterSpacing: 0.8 },
+  lastKnownPosition: { borderTopWidth: 1, borderRadius: 10, paddingTop: 11, marginTop: 3, gap: 4 },
+  lastKnownLabel: { fontSize: 9, letterSpacing: 0.7 },
+  lastKnownValue: { fontSize: 30, lineHeight: 37 },
   manualPositionRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
   manualPositionButton: { flex: 1, minHeight: 46, borderWidth: 1, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   sectionHeading: { width: '100%', maxWidth: 720, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 1 },
@@ -1137,6 +1255,13 @@ const styles = StyleSheet.create({
   emptyChart: { minHeight: 130, alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 15 },
   emptyHistory: { minHeight: 68, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
   historyCard: { borderWidth: 1, borderRadius: 13, padding: 12, gap: 11 },
+  historyPanelToggle: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  historyPanelHeadingCopy: { flex: 1, gap: 3 },
+  historyYearFilterSection: { gap: 8 },
+  historyFilterLabel: { fontSize: 9, letterSpacing: 0.7 },
+  historyYearFilters: { flexDirection: 'row', gap: 8, paddingRight: 2 },
+  historyYearChip: { minHeight: 32, borderWidth: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  historyYearChipText: { fontSize: 10, letterSpacing: 0.2 },
   historyCardHeader: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   signalPill: { minWidth: 46, minHeight: 25, borderRadius: 13, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   signalPillText: { fontSize: 10, letterSpacing: 0.4 },

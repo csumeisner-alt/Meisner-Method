@@ -183,3 +183,31 @@ mtime_ms = 1796339069673
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:58965f84-f5cd-468c-aef9-3a6e5e38a00c/887292b0-2a87-4fb8-91c7-e04136d5a954/01e6e454-9cd7-4c05-82d5-44d3bef45163"
 storage_version_token = "1796339106187072"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "uXRjoe0dy-cMZr1G4-2_c"
+uri = "file://generated-artifacts/afterburner-chart/afterburner-chart-mobile-1Y.png"
+type = "image"
+title = "Afterburner chart — 1Y mobile preview"
+description = "402 × 874 chart-only rendering using the current saved daily data and signal ledger. Static preview, not a screenshot from the PIN-authenticated app."
+logical_id = "b4c985c8-7c3f-4d0b-ba49-aa572b69311d"
+content_hash = "sha256:a085033e09e5a45c7db77c573decb2c3d541163ef48fdfe45df7c18e6a325e2e"
+size = 368530
+mtime_ms = 1796355715799
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:58965f84-f5cd-468c-aef9-3a6e5e38a00c/b4c985c8-7c3f-4d0b-ba49-aa572b69311d/d512d46f-99a6-4b34-8910-d7302ce9560f"
+storage_version_token = "1796355727155721"
+content_type = "image/png"
+
+[[outputs]]
+id = "MIKjEXiDUepq2TKuEa48s"
+uri = "file://generated-artifacts/afterburner-chart/afterburner-chart-mobile-ALL.png"
+type = "image"
+title = "Afterburner chart — full-history mobile preview"
+description = "402 × 874 full-history chart-only rendering; all 89 saved signals are represented by exact-date clusters. Static preview, not a screenshot from the PIN-authenticated app."
+logical_id = "7bb8fe46-5a1a-43d3-b701-910859c2db8c"
+content_hash = "sha256:a5212d6e0a15ecda352119ae6b3d99dc054c8486d3b72f59db404eaa36c565bc"
+size = 316815
+mtime_ms = 1796355691359
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:58965f84-f5cd-468c-aef9-3a6e5e38a00c/7bb8fe46-5a1a-43d3-b701-910859c2db8c/e8079c33-c346-4825-a1bc-79f1ed2fa6a0"
+storage_version_token = "1796355727780940"
+content_type = "image/png"

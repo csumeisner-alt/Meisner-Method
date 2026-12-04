@@ -24,7 +24,8 @@ import { purgeExpiredEventArenaEntries } from "./lib/eventArenaRetention.js";
 import { prepareLightningRoundEvents } from "./routes/eventArenaRoutes.js";
 import { fetchYahooChartPrice } from "./lib/marketPrice.js";
 import { sendExpoPushRequest } from "./lib/expoPushRequest.js";
-import { fetchAfterburnerHistory } from "./lib/afterburnerHistoryProvider.js";
+import { fetchRecordedAfterburnerHistory as fetchAfterburnerHistory } from "./lib/afterburnerRecordedHistoryProvider.js";
+import { startClosingSnapshotLoop } from "./lib/afterburnerClosingLoop.js";
 import {
   markAfterburnerDataUnavailable,
   runAfterburnerV5Cycle,
@@ -224,6 +225,13 @@ async function runAfterburnerStrategyCycle(): Promise<void> {
       return;
     }
 
+    if (history.awaitingSnapshotSession) {
+      await markAfterburnerUnavailableSafely(false);
+      await recordAfterburnerHealthIssueSafely("stale_data");
+      logger.warn({ session: history.awaitingSnapshotSession },
+        "[afterburner] closing snapshot missing; no signal generated");
+      return;
+    }
     let result: Awaited<ReturnType<typeof runAfterburnerV5Cycle>>;
     try {
       result = await runAfterburnerV5Cycle(pool, history);
@@ -564,6 +572,15 @@ async function main(): Promise<void> {
   if (port > 0) startHealthServer(port);
 
   await waitForSchema();
+
+  // Independent timer: slow price-alert/event jobs must not delay the daily
+  // cutoff capture. Timestamped minute bars also recover missed timers/restarts.
+  startClosingSnapshotLoop({
+    capture: fetchAfterburnerHistory,
+    evaluate: runAfterburnerStrategyCycle,
+    deliver: runAfterburnerNotificationCycle,
+    onError: (error) => logger.warn({ err: error }, "[afterburner] closing snapshot loop failed; retrying"),
+  });
 
   // Arm precise start-time executions as soon as the worker is ready. The
   // regular cycle below remains a recovery path for missed timers/restarts.

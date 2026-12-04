@@ -9,7 +9,10 @@ import type { AfterburnerStrategySignal } from './afterburnerStrategySignal';
 import type { AfterburnerStrategyStatusCurrentPosition } from './afterburnerStrategyStatusCurrentPosition';
 import type { AfterburnerStrategyStatusFreshnessStatus } from './afterburnerStrategyStatusFreshnessStatus';
 import type { AfterburnerStrategyStatusInitializationStatus } from './afterburnerStrategyStatusInitializationStatus';
+import type { AfterburnerStrategyStatusLastKnownPosition } from './afterburnerStrategyStatusLastKnownPosition';
+import type { AfterburnerStrategyStatusLatestPriceSource } from './afterburnerStrategyStatusLatestPriceSource';
 import type { AfterburnerStrategyStatusPendingDirection } from './afterburnerStrategyStatusPendingDirection';
+import type { AfterburnerStrategyStatusPriceBasis } from './afterburnerStrategyStatusPriceBasis';
 import type { AfterburnerStrategyStatusQualifyingDirection } from './afterburnerStrategyStatusQualifyingDirection';
 import type { AfterburnerStrategyStatusStatus } from './afterburnerStrategyStatusStatus';
 
@@ -17,6 +20,10 @@ export interface AfterburnerStrategyStatus {
   status: AfterburnerStrategyStatusStatus;
   initializationStatus: AfterburnerStrategyStatusInitializationStatus;
   currentPosition: AfterburnerStrategyStatusCurrentPosition;
+  /** Last persisted strategy position; may be stale and must not be treated as current unless freshnessStatus is fresh. */
+  lastKnownPosition: AfterburnerStrategyStatusLastKnownPosition;
+  /** Last completed session processed when the persisted position was evaluated. */
+  positionAsOfSession: Date | null;
   pendingDirection: AfterburnerStrategyStatusPendingDirection;
   pendingSession: Date | null;
   latestCompletedSession: Date | null;
@@ -25,6 +32,14 @@ export interface AfterburnerStrategyStatus {
   freshnessStatus: AfterburnerStrategyStatusFreshnessStatus;
   /** Completed session whose official VOO close the provider has not published yet; data stops at the prior session. */
   awaitingOfficialCloseSession?: Date | null;
+  /** Trading session whose 3pm Central live-price snapshot has not been recorded. */
+  awaitingSnapshotSession?: Date | null;
+  /** App-defined daily close from the live VOO feed at 3pm Central, not the official Yahoo daily close. */
+  priceBasis?: AfterburnerStrategyStatusPriceBasis;
+  baselineThroughSession?: Date | null;
+  latestPriceSource?: AfterburnerStrategyStatusLatestPriceSource;
+  latestPriceObservedAt?: Date | null;
+  latestPriceCapturedAt?: Date | null;
   /** @exclusiveMinimum 0 */
   latestClosePrice: number | null;
   /** @exclusiveMinimum 0 */
