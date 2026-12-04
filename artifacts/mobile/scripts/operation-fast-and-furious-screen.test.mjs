@@ -8,6 +8,7 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const readSource = (path) => readFileSync(resolve(scriptDir, path), "utf8");
 const settings = readSource("../components/DonationSidebar.tsx");
 const screen = readSource("../app/operation-fast-and-furious.tsx");
+const signalHistory = readSource("../components/AfterburnerSignalHistory.tsx");
 const layout = readSource("../app/_layout.tsx");
 const home = readSource("../app/(tabs)/index.tsx");
 
@@ -73,22 +74,24 @@ test("dashboard prioritizes the verified shared position and separates live quot
 test("chart and signal history use saved daily signals and clearly label reconstructed records", () => {
   assert.match(screen, /AfterburnerStrategyChart/);
   assert.match(screen, /chartStatus === 'available'/);
-  assert.match(screen, /AFTERBURNER 1 SIGNAL HISTORY/);
-  assert.match(screen, /afterburner1-signal-history-toggle/);
-  assert.match(screen, /accessibilityState=\{\{ expanded: historyPanelExpanded \}\}/);
-  assert.match(screen, /useState\(false\);\s+const \[historyShowAll, setHistoryShowAll\]/);
-  assert.match(screen, /FILTER BY YEAR/);
-  assert.match(screen, /afterburner1-history-year-filters/);
-  assert.match(screen, /availableSignalYears/);
-  assert.match(screen, /filteredSignalHistory/);
-  assert.match(screen, /setHistoryYearFilter\(year\)/);
-  assert.match(screen, /historyShowAll \? filteredSignalHistory : filteredSignalHistory\.slice\(0, 5\)/);
-  assert.match(screen, /firstQualifyingSession/);
-  assert.match(screen, /confirmationSession/);
-  assert.match(screen, /executionSession/);
-  assert.match(screen, /RECONSTRUCTED AUDIT/);
-  assert.match(screen, /LIVE WORKER/);
-  assert.match(screen, /not live notifications or executed trades/);
+  assert.match(screen, /<AfterburnerSignalHistory/);
+  assert.match(signalHistory, /AFTERBURNER 1 SIGNAL HISTORY/);
+  assert.match(signalHistory, /afterburner1-signal-history-toggle/);
+  assert.match(signalHistory, /accessibilityState=\{\{ expanded \}\}/);
+  assert.match(signalHistory, /FILTER BY YEAR/);
+  assert.match(signalHistory, /afterburner1-history-year-filters/);
+  assert.match(signalHistory, /availableYears/);
+  assert.match(signalHistory, /filteredSignals/);
+  assert.match(signalHistory, /setYearFilter\(year\)/);
+  assert.match(signalHistory, /showAll \? filteredSignals : filteredSignals\.slice\(0, 5\)/);
+  assert.match(signalHistory, /setShowAll\(false\)/);
+  assert.match(signalHistory, /afterburner1-history-toggle/);
+  assert.match(signalHistory, /firstQualifyingSession/);
+  assert.match(signalHistory, /confirmationSession/);
+  assert.match(signalHistory, /executionSession/);
+  assert.match(signalHistory, /RECONSTRUCTED AUDIT/);
+  assert.match(signalHistory, /LIVE WORKER/);
+  assert.match(signalHistory, /not live notifications or executed trades/);
 });
 
 test("V5 explanation is collapsible and lists strict completed-close rules", () => {

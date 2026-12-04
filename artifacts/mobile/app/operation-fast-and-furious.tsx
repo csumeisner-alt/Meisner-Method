@@ -4,7 +4,6 @@ import {
   AppState,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -31,6 +30,8 @@ import { getInstallationId } from '@/lib/installation';
 import { AfterburnerStrategyChart } from '@/components/AfterburnerStrategyChart';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useApi } from '@/hooks/useApi';
+
+import { AfterburnerSignalHistory } from '@/components/AfterburnerSignalHistory';
 
 const REFRESH_INTERVAL_MS = 2 * 60_000;
 
@@ -119,9 +120,6 @@ export default function OperationFastAndFuriousScreen() {
   const [deliveryStatusHasMore, setDeliveryStatusHasMore] = useState(false);
   const deliveryStatusBusyRef = useRef(false);
   const notificationMutationVersionRef = useRef(0);
-  const [historyPanelExpanded, setHistoryPanelExpanded] = useState(false);
-  const [historyShowAll, setHistoryShowAll] = useState(false);
-  const [historyYearFilter, setHistoryYearFilter] = useState('all');
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -321,9 +319,6 @@ export default function OperationFastAndFuriousScreen() {
     setDeliveryStatusItems([]);
     setDeliveryStatusState('idle');
     setDeliveryStatusHasMore(false);
-    setHistoryPanelExpanded(false);
-    setHistoryShowAll(false);
-    setHistoryYearFilter('all');
     setCheckedAt(null);
     setError('');
     resetDashboardMutation();
@@ -355,15 +350,6 @@ export default function OperationFastAndFuriousScreen() {
   const strategyIsCurrent = strategy?.status === 'ready'
     && strategy.freshnessStatus === 'fresh'
     && strategy.currentPosition !== null;
-  const availableSignalYears = [...new Set(signalHistory.flatMap((signal) => {
-    const year = signal.confirmationSession?.slice(0, 4);
-    return year && /^\d{4}$/.test(year) ? [year] : [];
-  }))].sort((left, right) => right.localeCompare(left));
-  const filteredSignalHistory = historyYearFilter === 'all'
-    ? signalHistory
-    : signalHistory.filter((signal) => signal.confirmationSession?.startsWith(historyYearFilter));
-  const visibleSignals = historyShowAll ? filteredSignalHistory : filteredSignalHistory.slice(0, 5);
-
   return (
     <AmericanSteelBackground>
       <KeyboardAwareScrollViewCompat
@@ -715,106 +701,11 @@ export default function OperationFastAndFuriousScreen() {
               </Text>
             </View>
 
-            <View testID="afterburner1-signal-history" style={[styles.panel, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <Pressable
-                testID="afterburner1-signal-history-toggle"
-                accessibilityRole="button"
-                accessibilityState={{ expanded: historyPanelExpanded }}
-                onPress={() => setHistoryPanelExpanded((expanded) => !expanded)}
-                style={styles.historyPanelToggle}
-              >
-                <View style={styles.historyPanelHeadingCopy}>
-                  <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>AFTERBURNER 1 SIGNAL HISTORY</Text>
-                  <Text style={[styles.sectionCaption, { color: colors.mutedForeground }]}>
-                    {historyPanelExpanded
-                      ? `${filteredSignalHistory.length} ${historyYearFilter === 'all' ? 'saved transitions' : `in ${historyYearFilter}`} · newest first`
-                      : `${signalHistory.length} saved transitions · tap to expand`}
-                  </Text>
-                </View>
-                <Feather name={historyPanelExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.primary} />
-              </Pressable>
-              {historyPanelExpanded && (
-                signalHistory.length === 0 ? (
-                  <View style={styles.emptyHistory}>
-                    <Text style={[styles.body, { color: colors.mutedForeground }]}>No confirmed signal records are available.</Text>
-                  </View>
-                ) : (
-                  <>
-                    <View style={styles.historyYearFilterSection}>
-                      <Text style={[styles.historyFilterLabel, { color: colors.mutedForeground, fontFamily: 'Inter_600SemiBold' }]}>FILTER BY YEAR</Text>
-                      <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={styles.historyYearFilters}
-                        testID="afterburner1-history-year-filters"
-                      >
-                        {['all', ...availableSignalYears].map((year) => {
-                          const selected = historyYearFilter === year;
-                          return (
-                            <Pressable
-                              key={year}
-                              testID={`afterburner1-history-year-${year}`}
-                              accessibilityRole="button"
-                              accessibilityState={{ selected }}
-                              onPress={() => {
-                                setHistoryYearFilter(year);
-                                setHistoryShowAll(false);
-                              }}
-                              style={[
-                                styles.historyYearChip,
-                                {
-                                  backgroundColor: selected ? colors.primary : colors.background,
-                                  borderColor: selected ? colors.primary : colors.border,
-                                },
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.historyYearChipText,
-                                  {
-                                    color: selected ? colors.background : colors.foreground,
-                                    fontFamily: selected ? 'Inter_700Bold' : 'Inter_600SemiBold',
-                                  },
-                                ]}
-                              >
-                                {year === 'all' ? 'All years' : year}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                      </ScrollView>
-                    </View>
-                    {filteredSignalHistory.length === 0 ? (
-                      <View style={styles.emptyHistory}>
-                        <Text style={[styles.body, { color: colors.mutedForeground }]}>No signals are available for this year.</Text>
-                      </View>
-                    ) : (
-                      <>
-                        {visibleSignals.map((signal) => (
-                          <SignalHistoryCard key={signal.signalId} signal={signal} colors={colors} />
-                        ))}
-                        {filteredSignalHistory.length > 5 && (
-                          <Pressable
-                            testID="afterburner1-history-toggle"
-                            accessibilityRole="button"
-                            onPress={() => setHistoryShowAll((showAll) => !showAll)}
-                            style={[styles.historyToggle, { borderColor: colors.border }]}
-                          >
-                            <Text style={[styles.historyToggleText, { color: colors.primary, fontFamily: 'Inter_600SemiBold' }]}>
-                              {historyShowAll ? 'SHOW RECENT FIVE' : `SHOW ALL ${filteredSignalHistory.length} SIGNALS`}
-                            </Text>
-                            <Feather name={historyShowAll ? 'chevron-up' : 'chevron-down'} size={16} color={colors.primary} />
-                          </Pressable>
-                        )}
-                      </>
-                    )}
-                    <Text style={[styles.chartCaption, { color: colors.mutedForeground }]}>
-                      Reconstructed audit records are historical calculations, not live notifications or executed trades.
-                    </Text>
-                  </>
-                )
-              )}
-            </View>
+            <AfterburnerSignalHistory
+              signals={signalHistory}
+              colors={colors}
+              formatSessionDate={formatSessionDate}
+            />
 
             <StrategyRules colors={colors} />
 
@@ -1098,57 +989,6 @@ function MetricCard({
   );
 }
 
-function SignalHistoryCard({
-  signal,
-  colors,
-}: {
-  signal: AfterburnerSignalHistoryEntry;
-  colors: ReturnType<typeof useColors>;
-}) {
-  const accent = signal.type === 'BUY' ? colors.buyColor : colors.sellColor;
-  return (
-    <View
-      testID={`afterburner1-signal-${signal.signalId}`}
-      style={[styles.historyCard, { borderColor: colors.border, backgroundColor: colors.background }]}
-    >
-      <View style={styles.historyCardHeader}>
-        <View style={[styles.signalPill, { backgroundColor: signal.type === 'BUY' ? colors.buyBg : colors.sellBg }]}>
-          <Text style={[styles.signalPillText, { color: accent, fontFamily: 'Inter_700Bold' }]}>{signal.type}</Text>
-        </View>
-        <Text style={[styles.historyPosition, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>
-          100% {signal.previousPosition} → 100% {signal.newPosition}
-        </Text>
-        <Text style={[styles.historySource, { color: colors.mutedForeground }]}>
-          {signal.source === 'reconstructed_audit' ? 'RECONSTRUCTED AUDIT' : 'LIVE WORKER'}
-        </Text>
-      </View>
-      <View style={styles.historyMetrics}>
-        <HistoryFact label="FIRST QUALIFYING" value={formatSessionDate(signal.firstQualifyingSession)} colors={colors} />
-        <HistoryFact label="CONFIRMED" value={formatSessionDate(signal.confirmationSession)} colors={colors} />
-        <HistoryFact label="VOO CLOSE / SMA100" value={`${formatPrice(signal.closePrice)} / ${formatPrice(signal.sma100)}`} colors={colors} />
-        <HistoryFact label="NEXT SESSION" value={formatSessionDate(signal.executionSession)} colors={colors} />
-      </View>
-    </View>
-  );
-}
-
-function HistoryFact({
-  label,
-  value,
-  colors,
-}: {
-  label: string;
-  value: string;
-  colors: ReturnType<typeof useColors>;
-}) {
-  return (
-    <View style={styles.historyFact}>
-      <Text style={[styles.historyFactLabel, { color: colors.mutedForeground }]}>{label}</Text>
-      <Text style={[styles.historyFactValue, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>{value}</Text>
-    </View>
-  );
-}
-
 function StrategyRules({ colors }: { colors: ReturnType<typeof useColors> }) {
   const [expanded, setExpanded] = useState(false);
   const rules = [
@@ -1253,26 +1093,6 @@ const styles = StyleSheet.create({
   rangeTag: { fontSize: 9, letterSpacing: 0.9, fontFamily: 'Inter_700Bold' },
   chartCaption: { fontSize: 10, lineHeight: 15 },
   emptyChart: { minHeight: 130, alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 15 },
-  emptyHistory: { minHeight: 68, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
-  historyCard: { borderWidth: 1, borderRadius: 13, padding: 12, gap: 11 },
-  historyPanelToggle: { minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  historyPanelHeadingCopy: { flex: 1, gap: 3 },
-  historyYearFilterSection: { gap: 8 },
-  historyFilterLabel: { fontSize: 9, letterSpacing: 0.7 },
-  historyYearFilters: { flexDirection: 'row', gap: 8, paddingRight: 2 },
-  historyYearChip: { minHeight: 32, borderWidth: 1, borderRadius: 16, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
-  historyYearChipText: { fontSize: 10, letterSpacing: 0.2 },
-  historyCardHeader: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  signalPill: { minWidth: 46, minHeight: 25, borderRadius: 13, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  signalPillText: { fontSize: 10, letterSpacing: 0.4 },
-  historyPosition: { flexShrink: 1, fontSize: 11 },
-  historySource: { width: '100%', fontSize: 8, letterSpacing: 0.7 },
-  historyMetrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  historyFact: { flexBasis: '47%', flexGrow: 1, gap: 4, minWidth: 120 },
-  historyFactLabel: { fontSize: 8, letterSpacing: 0.6 },
-  historyFactValue: { fontSize: 11, lineHeight: 16 },
-  historyToggle: { minHeight: 40, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingTop: 8 },
-  historyToggleText: { fontSize: 10, letterSpacing: 0.5 },
   rulesPanel: { width: '100%', maxWidth: 720, borderWidth: 1, borderRadius: 16, paddingHorizontal: 15, paddingVertical: 14 },
   rulesToggle: { minHeight: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   rulesTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 10 },
