@@ -16,7 +16,12 @@ test("Operation Fast and Furious appears immediately below Achievements and open
   const operationAt = settings.indexOf('testID="settings-operation-fast-and-furious"');
   const dividerAt = settings.indexOf('testID="settings-bottom-divider"');
   assert.ok(achievementsAt >= 0 && operationAt > achievementsAt && dividerAt > operationAt);
-  assert.match(settings.slice(operationAt, dividerAt), /onClose\(\);[\s\S]*?setTimeout\(onOpenOperationFastAndFurious, 240\)/);
+  const operationRow = settings.slice(operationAt, dividerAt);
+  assert.match(operationRow, /onPress=\{openOperationFastAndFurious\}/);
+  assert.match(operationRow, /disabled=\{operationOpenPending\}/);
+  assert.doesNotMatch(operationRow, /setTimeout/);
+  assert.match(settings, /duration: 220,[\s\S]*?useNativeDriver: true,[\s\S]*?\}\);[\s\S]*?closing\.start\(\(\{ finished \}\) => \{[\s\S]*?if \(!finished\) return;[\s\S]*?setRendered\(false\);[\s\S]*?openOperationFastAndFuriousRef\.current\(\)/);
+  assert.match(settings, /if \(operationOpenPendingRef\.current\) return;/);
   assert.match(home, /onOpenOperationFastAndFurious=\{\(\) => router\.push\('\/operation-fast-and-furious'\)\}/);
   assert.match(layout, /<Stack\.Screen name="operation-fast-and-furious"/);
 });

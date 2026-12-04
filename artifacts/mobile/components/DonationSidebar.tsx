@@ -427,6 +427,16 @@ export function DonationSidebar({
 
   const [rendered, setRendered] = useState(visible);
   const anim = useRef(new Animated.Value(0)).current;
+  const [operationOpenPending, setOperationOpenPending] = useState(false);
+  const operationOpenPendingRef = useRef(false);
+  const openOperationFastAndFuriousRef = useRef(onOpenOperationFastAndFurious);
+  openOperationFastAndFuriousRef.current = onOpenOperationFastAndFurious;
+  const openOperationFastAndFurious = useCallback(() => {
+    if (operationOpenPendingRef.current) return;
+    operationOpenPendingRef.current = true;
+    setOperationOpenPending(true);
+    onClose();
+  }, [onClose]);
 
   const [selected, setSelected] = useState<number>(2.4);
   const [customText, setCustomText] = useState('');
@@ -454,20 +464,32 @@ export function DonationSidebar({
 
   useEffect(() => {
     if (visible) {
+      operationOpenPendingRef.current = false;
+      setOperationOpenPending(false);
       setRendered(true);
-      Animated.timing(anim, {
+      const opening = Animated.timing(anim, {
         toValue: 1,
         duration: 260,
         useNativeDriver: true,
-      }).start();
+      });
+      opening.start();
+      return () => opening.stop();
     } else if (rendered) {
-      Animated.timing(anim, {
+      const closing = Animated.timing(anim, {
         toValue: 0,
         duration: 220,
         useNativeDriver: true,
-      }).start(({ finished }) => {
-        if (finished) setRendered(false);
       });
+      closing.start(({ finished }) => {
+        if (!finished) return;
+        setRendered(false);
+        if (operationOpenPendingRef.current) {
+          operationOpenPendingRef.current = false;
+          setOperationOpenPending(false);
+          openOperationFastAndFuriousRef.current();
+        }
+      });
+      return () => closing.stop();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
@@ -907,10 +929,9 @@ export function DonationSidebar({
             <TouchableOpacity
               testID="settings-operation-fast-and-furious"
               style={[styles.notifRow, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 12 }]}
-              onPress={() => {
-                onClose();
-                setTimeout(onOpenOperationFastAndFurious, 240);
-              }}
+              onPress={openOperationFastAndFurious}
+              disabled={operationOpenPending}
+              accessibilityState={{ disabled: operationOpenPending }}
               activeOpacity={0.75}
               accessibilityRole="button"
               accessibilityLabel="Operation Fast and Furious, PIN required"
