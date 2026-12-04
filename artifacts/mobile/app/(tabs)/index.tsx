@@ -669,17 +669,17 @@ export default function HomeScreen() {
                 setBrandNameWidth((current) => Math.abs(current - width) < 0.5 ? current : width);
               }}
             />
-            <Feather name="info" size={13} color={colors.mutedForeground} style={{ marginLeft: 'auto', marginRight: 2 }} />
+            <Feather name="info" size={13} color={colors.mutedForeground} style={{ marginLeft: 'auto', marginRight: 6 }} />
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               setSettingsOpen(true);
             }}
-            style={{ padding: 8 }}
+            style={{ padding: 10 }}
             activeOpacity={0.7}
           >
-            <Feather name="settings" size={20} color={colors.mutedForeground} />
+            <Feather name="settings" size={24} color={colors.mutedForeground} />
           </TouchableOpacity>
         </View>
       </View>
