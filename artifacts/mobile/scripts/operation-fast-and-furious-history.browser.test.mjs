@@ -12,6 +12,10 @@ import { build } from "esbuild";
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const mobileDir = resolve(scriptDir, "..");
 const fixtureDir = join(scriptDir, "operation-fast-and-furious-history");
+const savedSignalSeedPath = resolve(
+  mobileDir,
+  "../api-server/src/lib/afterburner-v5-history-seed.csv",
+);
 const require = createRequire(import.meta.url);
 const reactNativeWebEntry = require.resolve("react-native-web", { paths: [mobileDir] });
 
@@ -138,6 +142,34 @@ async function runBrowserFixture(bundle, { width, height }) {
 }
 
 async function buildFixture() {
+  const seedCsv = await readFile(savedSignalSeedPath, "utf8");
+  const [headerLine, ...dataLines] = seedCsv.trim().split(/\r?\n/);
+  const headers = headerLine.split(",");
+  const fullSavedSignals = dataLines.map((line, index) => {
+    const fields = Object.fromEntries(
+      line.split(",").map((value, fieldIndex) => [headers[fieldIndex], value]),
+    );
+    return {
+      signalId: index + 1,
+      type: fields.signal,
+      previousPosition: fields.prior_position,
+      newPosition: fields.resulting_position,
+      firstQualifyingSession: fields.first_qualifying_session,
+      firstQualifyingClose: Number(fields.first_qualifying_voo_close),
+      firstQualifyingSma100: Number(fields.first_qualifying_sma100),
+      confirmationSession: fields.confirmation_session,
+      executionSession: fields.next_session_execution_date,
+      executionAt: fields.next_session_execution_at_utc,
+      closePrice: Number(fields.confirmation_voo_close),
+      sma100: Number(fields.confirmation_sma100),
+      source: "reconstructed_audit",
+      createdAt: fields.next_session_execution_at_utc,
+    };
+  });
+  assert.equal(fullSavedSignals.length, 89, "the canonical saved audit seed contains 89 signals");
+  const expectedFullHistoryIds = [...fullSavedSignals]
+    .sort((left, right) => right.confirmationSession.localeCompare(left.confirmationSession))
+    .map((signal) => `afterburner1-signal-${signal.signalId}`);
   const result = await build({
     entryPoints: [join(fixtureDir, "entry.tsx")],
     bundle: true,
@@ -146,7 +178,11 @@ async function buildFixture() {
     platform: "browser",
     target: "es2022",
     jsx: "automatic",
-    define: { "process.env.NODE_ENV": '"production"', global: "globalThis" },
+    define: {
+      "process.env.NODE_ENV": '"production"',
+      global: "globalThis",
+      __FULL_SAVED_SIGNALS__: JSON.stringify(fullSavedSignals),
+    },
     loader: { ".js": "jsx" },
     resolveExtensions: [".web.tsx", ".web.ts", ".web.jsx", ".web.js", ".tsx", ".ts", ".jsx", ".js", ".json"],
     mainFields: ["browser", "module", "main"],
@@ -164,11 +200,11 @@ async function buildFixture() {
       },
     }],
   });
-  return result.outputFiles[0].text;
+  return { bundle: result.outputFiles[0].text, expectedFullHistoryIds };
 }
 
 test("signal history works with many year filters on a narrow phone viewport", async () => {
-  const bundle = await buildFixture();
+  const { bundle, expectedFullHistoryIds } = await buildFixture();
   const result = await runBrowserFixture(bundle, { width: 320, height: 820 });
 
   assert.deepEqual(result.year2025Preview, [
@@ -244,20 +280,20 @@ test("signal history works with many year filters on a narrow phone viewport", a
   assert.ok(result.narrowHistory.lastYearVisibleBeforePress);
   assert.ok(result.narrowHistory.lastYearSelectedAfterPress);
   assert.deepEqual(result.narrowHistory.narrowYearPreview, [
-    "afterburner1-signal-130",
-    "afterburner1-signal-131",
-    "afterburner1-signal-132",
-    "afterburner1-signal-133",
+    "afterburner1-signal-135",
     "afterburner1-signal-134",
+    "afterburner1-signal-133",
+    "afterburner1-signal-132",
+    "afterburner1-signal-131",
   ]);
   assert.equal(result.narrowHistory.narrowYearShowAllLabel, "SHOW ALL 6 SIGNALS");
   assert.deepEqual(result.narrowHistory.narrowYearExpanded, [
-    "afterburner1-signal-130",
-    "afterburner1-signal-131",
-    "afterburner1-signal-132",
-    "afterburner1-signal-133",
-    "afterburner1-signal-134",
     "afterburner1-signal-135",
+    "afterburner1-signal-134",
+    "afterburner1-signal-133",
+    "afterburner1-signal-132",
+    "afterburner1-signal-131",
+    "afterburner1-signal-130",
   ]);
   assert.deepEqual(
     result.narrowHistory.narrowYearRecentFive,
@@ -265,4 +301,9 @@ test("signal history works with many year filters on a narrow phone viewport", a
   );
   assert.ok(result.narrowHistory.signalCardsFitViewport);
   assert.ok(result.narrowHistory.pageFitsViewport);
+  assert.deepEqual(result.fullSavedHistoryPreview, expectedFullHistoryIds.slice(0, 5));
+  assert.equal(result.fullSavedHistoryShowAllLabel, "SHOW ALL 89 SIGNALS");
+  assert.equal(result.fullSavedHistoryExpanded.length, 89);
+  assert.equal(new Set(result.fullSavedHistoryExpanded).size, 89);
+  assert.deepEqual(result.fullSavedHistoryExpanded, expectedFullHistoryIds);
 });

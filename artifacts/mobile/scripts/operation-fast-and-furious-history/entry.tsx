@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AfterburnerSignalHistory } from '../../components/AfterburnerSignalHistory';
 
+declare const __FULL_SAVED_SIGNALS__: typeof initialSignals;
+
 const signalDates = [
   '2025-12-18',
   '2025-10-07',
@@ -29,6 +31,9 @@ const makeSignal = (confirmationSession: string, signalId: number) => ({
   createdAt: `${confirmationSession}T14:30:00.000Z`,
 });
 const initialSignals = signalDates.map((confirmationSession, index) => makeSignal(confirmationSession, index + 1));
+const fullSavedSignals = [...__FULL_SAVED_SIGNALS__].sort(
+  (left, right) => ((left.signalId * 37) % 89) - ((right.signalId * 37) % 89),
+);
 const colors = {
   background: '#111419',
   border: '#555e68',
@@ -73,6 +78,12 @@ function Fixture() {
         ])}
       >
         Add older history
+      </button>
+      <button
+        data-testid="load-full-saved-history"
+        onClick={() => setSignals(fullSavedSignals)}
+      >
+        Load full saved history
       </button>
       <AfterburnerSignalHistory
         signals={signals}
@@ -229,6 +240,17 @@ void (async () => {
     signalCardsFitViewport,
     pageFitsViewport: document.documentElement.scrollWidth <= window.innerWidth,
   };
+  click('load-full-saved-history');
+  await pause();
+  click('afterburner1-history-year-all');
+  await pause();
+  const fullSavedHistoryPreview = visibleSignalIds();
+  const fullSavedHistoryShowAllLabel = document.querySelector<HTMLElement>(
+    '[data-testid="afterburner1-history-toggle"]',
+  )?.textContent ?? null;
+  click('afterburner1-history-toggle');
+  await pause();
+  const fullSavedHistoryExpanded = visibleSignalIds();
   const result = {
     year2025Preview,
     year2025ShowAllLabel,
@@ -244,6 +266,9 @@ void (async () => {
     removedYearFallback,
     recoveredAllYears,
     narrowHistory,
+    fullSavedHistoryPreview,
+    fullSavedHistoryShowAllLabel,
+    fullSavedHistoryExpanded,
   };
   const output = document.createElement('pre');
   output.id = 'signal-history-test-results';
