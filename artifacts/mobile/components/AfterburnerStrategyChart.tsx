@@ -216,6 +216,17 @@ export function AfterburnerStrategyChart({ width, points, signals, colors, statu
 
   const unavailable = status === "unavailable" || ordered.length < 2 || !geo;
 
+  if (status === "checking") {
+    return (
+      <View testID="afterburner1-chart-checking" accessibilityLabel="Checking VOO chart data" style={[st.empty, { borderColor: colors.border, height }]}>
+        <Text style={[st.emptyTitle, { color: colors.primary }]}>Checking latest VOO data</Text>
+        <Text style={[st.emptyBody, { color: colors.mutedForeground }]}>
+          The chart will update when the strategy confirms the latest close. No prices are estimated.
+        </Text>
+      </View>
+    );
+  }
+
   if (unavailable) {
     return (
       <View testID="afterburner1-chart-unavailable" accessibilityLabel="VOO chart unavailable" style={[st.empty, { borderColor: colors.border, height }]}>

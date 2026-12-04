@@ -1270,6 +1270,7 @@ export type AfterburnerStrategyStatusFreshnessStatus = typeof AfterburnerStrateg
 
 export const AfterburnerStrategyStatusFreshnessStatus = {
   fresh: 'fresh',
+  checking: 'checking',
   stale: 'stale',
   unavailable: 'unavailable',
 } as const;
@@ -1359,6 +1360,7 @@ export type OperationFastAndFuriousDashboardChartStatus = typeof OperationFastAn
 
 export const OperationFastAndFuriousDashboardChartStatus = {
   available: 'available',
+  checking: 'checking',
   stale: 'stale',
   unavailable: 'unavailable',
 } as const;

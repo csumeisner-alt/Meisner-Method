@@ -4,7 +4,9 @@ import {
   classifyAfterburnerPushReceipt,
   classifyAfterburnerPushTicket,
   enqueueAfterburnerSignalNotifications,
+  readActiveAfterburnerHealthIssueOpenedAt,
   readAfterburnerNotificationDeliveryStatus,
+  AFTERBURNER_HEALTH_ALERT_DELAY_MS,
   recordAfterburnerHealthIssue,
   resolveAfterburnerHealthIssue,
   runAfterburnerNotificationDeliveryCycle,
@@ -14,6 +16,20 @@ import {
   type AfterburnerReceiptOutcome,
 } from "./afterburnerNotificationStore.ts";
 import type { AfterburnerSignalLedgerInsert } from "./afterburnerSignalLedger.ts";
+
+test("active health issue timestamp is available to the dashboard", async () => {
+  let sql = "";
+  const openedAt = new Date("2026-12-03T16:00:00.000Z");
+  const result = await readActiveAfterburnerHealthIssueOpenedAt({
+    query: async (statement) => {
+      sql = statement;
+      return { rows: [{ opened_at: openedAt }] };
+    },
+  });
+  assert.match(sql, /MIN\(opened_at\)/);
+  assert.match(sql, /active = TRUE/);
+  assert.equal(result, openedAt.toISOString());
+});
 
 test("delivery status reads only failed and uncertain rows for one installation", async () => {
   let sql = "";
@@ -68,6 +84,7 @@ const signal = (source: "live_worker" | "reconstructed_audit"): AfterburnerSigna
 class FakeHealthPool {
   state = new Map<string, { incidentId: string; active: boolean }>();
   enqueued = 0;
+  healthAlerts: Array<{ incidentId: string; eventType: string; nextAttemptAt: string }> = [];
   private id = 0;
 
   async connect() {
@@ -83,6 +100,11 @@ class FakeHealthPool {
         }
         if (sql.includes("INSERT INTO afterburner_notification_outbox")) {
           this.enqueued += 1;
+          this.healthAlerts.push({
+            incidentId: String(values[0]),
+            eventType: String(values[1]),
+            nextAttemptAt: String(values[4]),
+          });
           return { rows: [] };
         }
         if (sql.includes("UPDATE afterburner_notification_health")) {
@@ -242,12 +264,18 @@ test("reconstructed audit entries never enter the live signal outbox", async () 
 
 test("health alerts open once per unresolved incident and can open again after recovery", async () => {
   const pool = new FakeHealthPool();
-  const first = await recordAfterburnerHealthIssue(pool, "stale_data");
-  const repeated = await recordAfterburnerHealthIssue(pool, "stale_data");
+  const openedAt = new Date("2026-12-03T16:00:00.000Z");
+  const first = await recordAfterburnerHealthIssue(pool, "stale_data", () => new Date(openedAt));
+  const repeated = await recordAfterburnerHealthIssue(pool, "stale_data", () => new Date(openedAt));
   assert.equal(first.opened, true);
   assert.ok(first.incidentId);
   assert.deepEqual(repeated, { incidentId: null, opened: false });
   assert.equal(pool.enqueued, 1);
+  assert.deepEqual(pool.healthAlerts[0], {
+    incidentId: first.incidentId,
+    eventType: "stale_data",
+    nextAttemptAt: new Date(openedAt.getTime() + AFTERBURNER_HEALTH_ALERT_DELAY_MS).toISOString(),
+  });
 
   await resolveAfterburnerHealthIssue(pool, "stale_data");
   const recovered = await recordAfterburnerHealthIssue(pool, "stale_data");

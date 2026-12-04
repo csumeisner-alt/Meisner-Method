@@ -11,6 +11,7 @@ export type OperationFastAndFuriousDashboardChartStatus = typeof OperationFastAn
 
 export const OperationFastAndFuriousDashboardChartStatus = {
   available: 'available',
+  checking: 'checking',
   stale: 'stale',
   unavailable: 'unavailable',
 } as const;

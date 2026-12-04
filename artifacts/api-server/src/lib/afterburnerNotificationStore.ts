@@ -83,6 +83,8 @@ export type AfterburnerHealthIssue =
   | "evaluation_failure"
   | "worker_unavailable";
 
+export const AFTERBURNER_HEALTH_ALERT_DELAY_MS = 5 * 60_000;
+
 const DEFAULT_PREFERENCES: AfterburnerNotificationPreferences = {
   signalsEnabled: false,
   healthEnabled: false,
@@ -124,6 +126,18 @@ export async function readAfterburnerNotificationPreferences(
       healthEnabled: row["health_enabled"] === true,
     }
     : { ...DEFAULT_PREFERENCES };
+}
+
+export async function readActiveAfterburnerHealthIssueOpenedAt(
+  db: Queryable,
+): Promise<string | null> {
+  const { rows } = await db.query(
+    `SELECT MIN(opened_at) AS opened_at
+       FROM afterburner_notification_health
+      WHERE active = TRUE`,
+  );
+  const openedAt = rows[0]?.["opened_at"];
+  return openedAt == null ? null : toIsoTimestamp(openedAt);
 }
 
 export async function saveAfterburnerNotificationPreferences(
@@ -196,6 +210,8 @@ export async function recordAfterburnerHealthIssue(
 ): Promise<{ incidentId: string | null; opened: boolean }> {
   const incidentId = randomUUID();
   const summary = HEALTH_COPY[issue];
+  const openedAt = now();
+  const alertAt = new Date(openedAt.getTime() + AFTERBURNER_HEALTH_ALERT_DELAY_MS);
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -212,7 +228,7 @@ export async function recordAfterburnerHealthIssue(
              updated_at = EXCLUDED.updated_at
          WHERE afterburner_notification_health.active = FALSE
        RETURNING incident_id`,
-      [issue, incidentId, summary.body, now().toISOString()],
+       [issue, incidentId, summary.body, openedAt.toISOString()],
     );
     if (!opened.rows[0]) {
       await client.query("COMMIT");
@@ -226,11 +242,11 @@ export async function recordAfterburnerHealthIssue(
           title, body, source, status, next_attempt_at, created_at, updated_at)
        SELECT 'health:' || $1 || ':' || preferences.installation_id,
               preferences.installation_id, 'health', $2, $1,
-              $3, $4, 'health_monitor', 'pending', NOW(), NOW(), NOW()
+               $3, $4, 'health_monitor', 'pending', $5::timestamptz, NOW(), NOW()
          FROM afterburner_notification_preferences AS preferences
         WHERE preferences.health_enabled = TRUE
        ON CONFLICT DO NOTHING`,
-      [activeIncidentId, issue, summary.title, summary.body],
+       [activeIncidentId, issue, summary.title, summary.body, alertAt.toISOString()],
     );
     await client.query("COMMIT");
     return { incidentId: activeIncidentId, opened: true };
@@ -508,6 +524,10 @@ export class PostgresAfterburnerOutboxRepository implements AfterburnerOutboxRep
             AND outbox.next_attempt_at <= NOW()
             AND device.enabled = TRUE
             AND device.expo_push_token IS NOT NULL
+             AND (outbox.category <> 'health' OR EXISTS (
+               SELECT 1 FROM afterburner_notification_health AS health
+                WHERE health.incident_id = outbox.incident_id AND health.active = TRUE
+             ))
             AND (
               (outbox.category = 'signal' AND preferences.signals_enabled = TRUE)
               OR (outbox.category = 'health' AND preferences.health_enabled = TRUE)

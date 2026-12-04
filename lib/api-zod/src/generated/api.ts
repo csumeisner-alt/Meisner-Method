@@ -2410,7 +2410,7 @@ export const GetOperationFastAndFuriousDashboardResponse = zod.object({
   "executionAt": zod.coerce.date()
 }).nullable(),
   "updatedAt": zod.coerce.date().nullable(),
-  "freshnessStatus": zod.enum(['fresh', 'stale', 'unavailable']),
+  "freshnessStatus": zod.enum(['fresh', 'checking', 'stale', 'unavailable']),
   "awaitingOfficialCloseSession": zod.coerce.date().nullish().describe('Completed session whose official VOO close the provider has not published yet; data stops at the prior session.'),
   "awaitingSnapshotSession": zod.coerce.date().nullish().describe('Trading session whose 3pm Central live-price snapshot has not been recorded.'),
   "priceBasis": zod.enum(['live_quote_cutoff']).nullish().describe('App-defined daily close from the live VOO feed at 3pm Central, not the official Yahoo daily close.'),
@@ -2424,7 +2424,7 @@ export const GetOperationFastAndFuriousDashboardResponse = zod.object({
   "qualifyingDirection": zod.enum(['above', 'below']).nullable(),
   "nextSessionOpenAt": zod.coerce.date().nullable()
 }),
-  "chartStatus": zod.enum(['available', 'stale', 'unavailable']),
+  "chartStatus": zod.enum(['available', 'checking', 'stale', 'unavailable']),
   "chartPoints": zod.array(zod.object({
   "sessionDate": zod.coerce.date(),
   "closePrice": zod.number().gt(getOperationFastAndFuriousDashboardResponseChartPointsItemClosePriceExclusiveMin),
@@ -2510,7 +2510,7 @@ export const InitializeAfterburnerV5ManualPositionResponse = zod.object({
   "executionAt": zod.coerce.date()
 }).nullable(),
   "updatedAt": zod.coerce.date().nullable(),
-  "freshnessStatus": zod.enum(['fresh', 'stale', 'unavailable']),
+  "freshnessStatus": zod.enum(['fresh', 'checking', 'stale', 'unavailable']),
   "awaitingOfficialCloseSession": zod.coerce.date().nullish().describe('Completed session whose official VOO close the provider has not published yet; data stops at the prior session.'),
   "awaitingSnapshotSession": zod.coerce.date().nullish().describe('Trading session whose 3pm Central live-price snapshot has not been recorded.'),
   "priceBasis": zod.enum(['live_quote_cutoff']).nullish().describe('App-defined daily close from the live VOO feed at 3pm Central, not the official Yahoo daily close.'),

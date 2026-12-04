@@ -30,7 +30,9 @@ import {
   type AfterburnerSignalHistoryEntry,
 } from "../lib/afterburnerSignalLedger.ts";
 import {
+  AFTERBURNER_HEALTH_ALERT_DELAY_MS,
   readAfterburnerNotificationDeliveryStatus,
+  readActiveAfterburnerHealthIssueOpenedAt,
   readAfterburnerNotificationPreferences,
   saveAfterburnerNotificationPreferences,
   type AfterburnerNotificationDeliveryStatus,
@@ -112,6 +114,9 @@ export function createOperationFastAndFuriousRouter(
     correct: () => boolean,
     onTiming?: (timings: PinAuthorizationTimings) => void,
   ) => Promise<PinDecision> = createAfterburnerPinAuthorizer(strategyPool),
+  getActiveHealthIssueOpenedAt: () => Promise<string | null> = (
+    () => readActiveAfterburnerHealthIssueOpenedAt(strategyPool)
+  ),
 ) {
   const router = Router();
   const loadDashboardQuote = createAfterburnerDashboardQuoteLoader(fetchPrice, undefined, now);
@@ -214,7 +219,14 @@ export function createOperationFastAndFuriousRouter(
     const requestTiming = startRequestTiming(req, res);
     const { timings } = requestTiming;
     if (!await authorize(req, res, timings)) return;
-    const [quotes, historyResult, strategyResult, signalHistoryResult, preferenceResult] = await Promise.all([
+    const [
+      quotes,
+      historyResult,
+      strategyResult,
+      signalHistoryResult,
+      preferenceResult,
+      healthIssueResult,
+    ] = await Promise.all([
       measureStage(timings, "marketQuoteFetchMs", () => Promise.all(SYMBOLS.map(async (symbol) => {
         const quote = await loadDashboardQuote(symbol);
         return { symbol, ...quote };
@@ -239,6 +251,10 @@ export function createOperationFastAndFuriousRouter(
         (preferences) => ({ preferences, error: null as unknown }),
         (error: unknown) => ({ preferences: null, error }),
       ),
+      measureStage(timings, "healthIssueStatusMs", () => getActiveHealthIssueOpenedAt()).then(
+        (openedAt) => ({ openedAt, error: null as unknown }),
+        (error: unknown) => ({ openedAt: null, error }),
+      ),
     ]);
     if (signalHistoryResult.error || !signalHistoryResult.entries) {
       logger.warn({ err: signalHistoryResult.error }, "AFTERBURNER signal ledger is unavailable to the dashboard");
@@ -259,6 +275,11 @@ export function createOperationFastAndFuriousRouter(
         && /stale/i.test(historyResult.error.message)
         ? "stale" as const
         : "unavailable" as const;
+    const checkedAtMs = now();
+    const withinHealthAlertDelay = isWithinHealthAlertDelay(
+      healthIssueResult.openedAt,
+      checkedAtMs,
+    );
     const chartPoints = history
       ? buildChartPoints(history, signalHistoryResult.entries)
       : [];
@@ -267,18 +288,28 @@ export function createOperationFastAndFuriousRouter(
       history,
       historyStatus,
       !!strategyResult.error,
+      healthIssueResult.openedAt,
+      checkedAtMs,
     );
+    const chartStatus = historyStatus === "available"
+      ? "available" as const
+      : withinHealthAlertDelay
+        ? "checking" as const
+        : historyStatus;
     if (strategyResult.error) {
       logger.warn({ err: strategyResult.error }, "AFTERBURNER strategy state is unavailable to the dashboard");
     }
     if (preferenceResult.error) {
       logger.warn({ err: preferenceResult.error }, "AFTERBURNER notification preferences are unavailable to the dashboard");
     }
+    if (healthIssueResult.error) {
+      logger.warn({ err: healthIssueResult.error }, "AFTERBURNER health-incident status is unavailable to the dashboard");
+    }
     requestTiming.startResponseWrite();
     res.json({
       quotes,
       strategy: dashboardStrategy,
-      chartStatus: historyStatus,
+      chartStatus,
       chartPoints,
       signalHistory: signalHistoryResult.entries,
       notificationPreferences: preferenceResult.preferences ?? {
@@ -369,12 +400,22 @@ export function createOperationFastAndFuriousRouter(
   return router;
 }
 
+function isWithinHealthAlertDelay(openedAt: string | null, nowMs: number): boolean {
+  if (!openedAt) return false;
+  const openedAtMs = Date.parse(openedAt);
+  const elapsedMs = nowMs - openedAtMs;
+  return Number.isFinite(openedAtMs)
+    && elapsedMs >= 0
+    && elapsedMs < AFTERBURNER_HEALTH_ALERT_DELAY_MS;
+}
 
 function buildDashboardStrategyStatus(
   strategyState: AfterburnerStrategyState,
   history: ValidatedAfterburnerHistory | null,
   historyStatus: "available" | "stale" | "unavailable",
   strategyUnavailable: boolean,
+  healthIssueOpenedAt: string | null = null,
+  nowMs = Date.now(),
 ) {
   const latestMetrics = history ? summarizeLatestClose(history) : null;
   // While the provider has not published the newest official close, the
@@ -388,7 +429,7 @@ function buildDashboardStrategyStatus(
     && strategyState.dataStatus === "available"
     && strategyState.latestCompletedSession === history.latestCompletedSession
     && strategyState.lastProcessedSession === history.latestCompletedSession;
-  const freshnessStatus = !history
+  const baseFreshnessStatus = !history
     ? historyStatus === "stale" ? "stale" as const : "unavailable" as const
     : strategyUnavailable
       ? "unavailable" as const
@@ -396,6 +437,11 @@ function buildDashboardStrategyStatus(
         || (strategyState.initializationStatus === "initialized" && !storedStateMatchesLatest)
         ? "stale" as const
         : "fresh" as const;
+  const freshnessStatus = strategyState.initializationStatus === "initialized"
+    && baseFreshnessStatus !== "fresh"
+    && isWithinHealthAlertDelay(healthIssueOpenedAt, nowMs)
+    ? "checking" as const
+    : baseFreshnessStatus;
   return {
     ...toAfterburnerDashboardState(strategyState),
     status: storedStateMatchesLatest ? "ready" as const : "data_unavailable" as const,

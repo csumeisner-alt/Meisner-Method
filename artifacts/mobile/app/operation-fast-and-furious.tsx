@@ -35,6 +35,7 @@ import { useApi } from '@/hooks/useApi';
 import { AfterburnerSignalHistory } from '@/components/AfterburnerSignalHistory';
 
 const REFRESH_INTERVAL_MS = 2 * 60_000;
+const CHECKING_REFRESH_INTERVAL_MS = 15_000;
 const timingNow = () => globalThis.performance?.now?.() ?? Date.now();
 
 type UnlockTimingContext = {
@@ -424,20 +425,23 @@ export default function OperationFastAndFuriousScreen() {
 
   useEffect(() => {
     if (!focused || !authorized) return;
+    const refreshInterval = strategy?.freshnessStatus === 'checking'
+      ? CHECKING_REFRESH_INTERVAL_MS
+      : REFRESH_INTERVAL_MS;
     const timer = setInterval(() => {
       void refreshPrices(pin);
-    }, REFRESH_INTERVAL_MS);
+    }, refreshInterval);
     const subscription = AppState.addEventListener('change', (state) => {
       if (
         state === 'active'
-        && Date.now() - lastRefreshAtRef.current >= REFRESH_INTERVAL_MS
+        && Date.now() - lastRefreshAtRef.current >= refreshInterval
       ) void refreshPrices(pin);
     });
     return () => {
       clearInterval(timer);
       subscription.remove();
     };
-  }, [authorized, focused, pin, refreshPrices]);
+  }, [authorized, focused, pin, refreshPrices, strategy?.freshnessStatus]);
 
   const contentWidth = Math.min(window.width - 36, 720);
   const strategyIsCurrent = strategy?.status === 'ready'
@@ -541,18 +545,30 @@ export default function OperationFastAndFuriousScreen() {
                 </View>
                 <View style={[
                   styles.freshnessBadge,
-                  { backgroundColor: strategy?.freshnessStatus === 'stale' ? colors.sellBg : colors.secondary },
+                  {
+                    backgroundColor: strategy?.freshnessStatus === 'checking'
+                      ? colors.primary + '20'
+                      : strategy?.freshnessStatus === 'stale' ? colors.sellBg : colors.secondary,
+                  },
                 ]}>
-                  <View style={[
-                    styles.freshnessDot,
-                    { backgroundColor: strategy?.freshnessStatus === 'fresh' ? colors.buyColor : colors.destructive },
-                  ]} />
+                  {strategy?.freshnessStatus === 'checking'
+                    ? <ActivityIndicator testID="afterburner1-checking-indicator" size="small" color={colors.primary} />
+                    : <View style={[
+                      styles.freshnessDot,
+                      { backgroundColor: strategy?.freshnessStatus === 'fresh' ? colors.buyColor : colors.destructive },
+                    ]} />}
                   <Text style={[
                     styles.freshnessLabel,
-                    { color: strategy?.freshnessStatus === 'fresh' ? colors.buyColor : colors.destructive },
+                    {
+                      color: strategy?.freshnessStatus === 'checking'
+                        ? colors.primary
+                        : strategy?.freshnessStatus === 'fresh' ? colors.buyColor : colors.destructive,
+                    },
                   ]}>
                     {strategy?.freshnessStatus === 'fresh'
                       ? 'FRESH DATA'
+                      : strategy?.freshnessStatus === 'checking'
+                        ? 'CHECKING DATA'
                       : strategy?.freshnessStatus === 'stale'
                         ? 'STALE DATA'
                         : 'DATA UNAVAILABLE'}
@@ -596,11 +612,22 @@ export default function OperationFastAndFuriousScreen() {
                 </>
               ) : (
                 <View style={styles.unavailableBlock}>
-                  <Text style={[styles.unavailableTitle, { color: strategy?.freshnessStatus === 'stale' ? colors.gradeCaution : colors.destructive, fontFamily: 'Inter_700Bold' }]}>
-                    {strategy?.freshnessStatus === 'stale' ? 'STALE DATA' : 'DATA UNAVAILABLE'}
+                  <Text style={[styles.unavailableTitle, {
+                    color: strategy?.freshnessStatus === 'checking'
+                      ? colors.primary
+                      : strategy?.freshnessStatus === 'stale' ? colors.gradeCaution : colors.destructive,
+                    fontFamily: 'Inter_700Bold',
+                  }]}>
+                    {strategy?.freshnessStatus === 'checking'
+                      ? 'CHECKING LATEST DATA'
+                      : strategy?.freshnessStatus === 'stale' ? 'STALE DATA' : 'DATA UNAVAILABLE'}
                   </Text>
                   <Text style={[styles.body, { color: colors.mutedForeground }]}>
-                    {strategy?.awaitingSnapshotSession
+                    {strategy?.freshnessStatus === 'checking'
+                      ? strategy.awaitingSnapshotSession
+                        ? `Checking for the 3:00 p.m. Central VOO snapshot for ${formatSessionDate(strategy.awaitingSnapshotSession)}. Your last saved position stays visible while we retry.`
+                        : 'Checking the latest validated VOO close and strategy state. Your last saved position stays visible during this short retry.'
+                      : strategy?.awaitingSnapshotSession
                       ? `The 3:00 p.m. Central live-price snapshot for ${formatSessionDate(strategy.awaitingSnapshotSession)} has not been recorded. Retrying the timestamped live feed; a later price will not be substituted.`
                       : strategy?.awaitingOfficialCloseSession
                       ? `Waiting for Yahoo to publish the official VOO close for ${formatSessionDate(strategy.awaitingOfficialCloseSession)}. Validated data runs through ${formatSessionDate(strategy.latestCompletedSession)}; no close is being estimated.`
@@ -629,7 +656,9 @@ export default function OperationFastAndFuriousScreen() {
                         100% {strategy.lastKnownPosition}
                       </Text>
                       <Text style={[styles.strategyMeta, { color: colors.mutedForeground }]}>
-                        Last processed session: {formatSessionDate(strategy.positionAsOfSession)}. This may not be today’s recommendation.
+                        {strategy.freshnessStatus === 'checking'
+                          ? `Last processed session: ${formatSessionDate(strategy.positionAsOfSession)}. Checking whether a newer recommendation is ready.`
+                          : `Last processed session: ${formatSessionDate(strategy.positionAsOfSession)}. This may not be today’s recommendation.`}
                       </Text>
                     </View>
                   )}

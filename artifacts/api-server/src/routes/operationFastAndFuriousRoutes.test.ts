@@ -160,6 +160,7 @@ async function withApi(
   getNotificationDeliveryStatus?: (
     installationId: string,
   ) => Promise<{ items: AfterburnerNotificationDeliveryStatus[]; hasMore: boolean }>,
+  getHealthIssueOpenedAt: () => Promise<string | null> = async () => null,
 ) {
   const app = express();
   app.use(express.json());
@@ -191,6 +192,7 @@ async function withApi(
       outcome.buckets.forEach((bucket, index) => buckets.set(keys[index]!, bucket));
       return outcome.decision;
     },
+    getHealthIssueOpenedAt,
   ));
   const server = app.listen(0);
   await once(server, "listening");
@@ -616,6 +618,68 @@ test("the app-recorded close is current without a Yahoo daily bar, with explicit
     assert.equal(missing.strategy.lastKnownPosition, "VOO");
     assert.equal(missing.strategy.awaitingSnapshotSession, "2026-12-03");
   }, DEFAULT_NOW, async () => state, undefined, async () => history);
+});
+
+test("a health issue is shown as checking for five minutes, then becomes stale", async () => {
+  const history = {
+    ...dashboardHistory(),
+    awaitingSnapshotSession: "2026-12-03",
+  } as ValidatedAfterburnerHistory;
+  const state: AfterburnerStrategyState = {
+    ...unavailableState(),
+    initializationStatus: "initialized",
+    dataStatus: "available",
+    currentPosition: "VOO",
+    lastProcessedSession: history.latestCompletedSession,
+    latestCompletedSession: history.latestCompletedSession,
+  };
+  const openedAt = new Date(DEFAULT_NOW() - 4 * 60_000).toISOString();
+  const request = (baseUrl: string) => fetch(`${baseUrl}/operation-fast-and-furious/dashboard`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-operation-client-id": CLIENT_ID },
+    body: JSON.stringify({ pin: "7373" }),
+  });
+
+  await withApi(
+    async () => null,
+    () => "7373",
+    async (baseUrl) => {
+      const body = await (await request(baseUrl)).json() as any;
+      assert.equal(body.strategy.freshnessStatus, "checking");
+      assert.equal(body.strategy.currentPosition, null);
+      assert.equal(body.strategy.lastKnownPosition, "VOO");
+      assert.equal(body.chartStatus, "available", "validated prior daily closes remain a valid historical chart");
+    },
+    DEFAULT_NOW,
+    async () => state,
+    undefined,
+    async () => history,
+    async () => [],
+    undefined,
+    undefined,
+    undefined,
+    async () => openedAt,
+  );
+
+  await withApi(
+    async () => null,
+    () => "7373",
+    async (baseUrl) => {
+      const body = await (await request(baseUrl)).json() as any;
+      assert.equal(body.strategy.freshnessStatus, "stale");
+      assert.equal(body.chartStatus, "available", "strategy freshness does not invalidate verified historical chart data");
+      assert.equal(body.strategy.lastKnownPosition, "VOO");
+    },
+    DEFAULT_NOW,
+    async () => state,
+    undefined,
+    async () => history,
+    async () => [],
+    undefined,
+    undefined,
+    undefined,
+    async () => new Date(DEFAULT_NOW() - 5 * 60_000).toISOString(),
+  );
 });
 
 test("stale and missing history never exposes an old position as current", async () => {

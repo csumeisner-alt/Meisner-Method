@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import pg from "pg";
 import {
+  AFTERBURNER_HEALTH_ALERT_DELAY_MS,
   enqueueAfterburnerSignalNotifications,
   PostgresAfterburnerOutboxRepository,
   recordAfterburnerHealthIssue,
@@ -118,10 +119,22 @@ test("PostgreSQL outbox deduplicates, recovers claims, retries rejected pushes, 
       "An unsent alert for the resolved incident must not be delivered after recovery");
     const workerIncident = await recordAfterburnerHealthIssue(db, "worker_unavailable");
     assert.equal(workerIncident.opened, true);
-    assert.equal((await client.query(
-      "SELECT event_type FROM afterburner_notification_outbox WHERE incident_id=$1",
+    const workerAlert = (await client.query(
+      "SELECT event_type, next_attempt_at, NOW() AS now FROM afterburner_notification_outbox WHERE incident_id=$1",
       [workerIncident.incidentId],
-    )).rows[0].event_type, "worker_unavailable");
+    )).rows[0];
+    assert.equal(workerAlert.event_type, "worker_unavailable");
+    const scheduledDelayMs = new Date(workerAlert.next_attempt_at).getTime() - new Date(workerAlert.now).getTime();
+    assert.ok(
+      scheduledDelayMs >= AFTERBURNER_HEALTH_ALERT_DELAY_MS - 1_000
+        && scheduledDelayMs <= AFTERBURNER_HEALTH_ALERT_DELAY_MS + 1_000,
+      `health alert should wait five minutes; was scheduled in ${scheduledDelayMs}ms`,
+    );
+    assert.equal(
+      (await firstRepository.claimDue(100)).some((row) => row.notificationId === `health:${workerIncident.incidentId}:device-health`),
+      false,
+      "health alert must not be claimable during the grace period",
+    );
 
     await client.query(
       "INSERT INTO push_devices (installation_id,expo_push_token) VALUES ('device-missing','ExpoPushToken[registered-later-fixture]')",

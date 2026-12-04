@@ -3057,7 +3057,7 @@ components:
           $ref: "#/components/schemas/AfterburnerStrategyStatus"
         chartStatus:
           type: string
-          enum: [available, stale, unavailable]
+          enum: [available, checking, stale, unavailable]
         chartPoints:
           type: array
           items:
@@ -3125,7 +3125,7 @@ components:
           nullable: true
         freshnessStatus:
           type: string
-          enum: [fresh, stale, unavailable]
+          enum: [fresh, checking, stale, unavailable]
         awaitingOfficialCloseSession:
           type: string
           format: date

@@ -11,6 +11,7 @@ export type AfterburnerStrategyStatusFreshnessStatus = typeof AfterburnerStrateg
 
 export const AfterburnerStrategyStatusFreshnessStatus = {
   fresh: 'fresh',
+  checking: 'checking',
   stale: 'stale',
   unavailable: 'unavailable',
 } as const;

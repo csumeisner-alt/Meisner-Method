@@ -62,6 +62,7 @@ test("unlock timing uses one opaque request ID without logging PIN or device ide
 
 test("dashboard prioritizes the verified shared position and separates live quotes from daily V5 data", () => {
   assert.match(screen, /REFRESH_INTERVAL_MS = 2 \* 60_000/);
+  assert.match(screen, /CHECKING_REFRESH_INTERVAL_MS = 15_000/);
   assert.match(screen, /AppState\.addEventListener/);
   assert.match(screen, /testID=\{`operation-fast-and-furious-\$\{symbol\.toLowerCase\(\)\}-quote`\}/);
   assert.match(screen, /LIVE MARKET/);
@@ -77,6 +78,10 @@ test("dashboard prioritizes the verified shared position and separates live quot
   assert.match(screen, /not Yahoo’s published daily close/);
   assert.match(screen, /status === 401 \? null : previous/);
   assert.match(screen, /strategy\.freshnessStatus === 'fresh'/);
+  assert.match(screen, /CHECKING DATA/);
+  assert.match(screen, /CHECKING LATEST DATA/);
+  assert.match(screen, /Your last saved position stays visible during this short retry/);
+  assert.match(screen, /Last processed session:.*Checking whether a newer recommendation is ready/);
   assert.match(screen, /STALE DATA/);
   assert.match(screen, /DATA UNAVAILABLE/);
   assert.match(screen, /latestClosePrice/);
@@ -186,6 +191,7 @@ test("dashboard and chart adapt to compact mobile widths", () => {
   assert.match(chart, /signalsOnDate\(ledger, selPoint\.sessionDate\)/);
   assert.match(chart, /savedPositionAt\(ledger, selPoint\.sessionDate\)/);
   assert.match(chart, /afterburner-chart-stale/);
+  assert.match(chart, /afterburner1-chart-checking/);
   assert.match(chart, /afterburner1-chart-unavailable/);
   assert.match(screen, /status=\{chartStatus\}/);
   const controls = readSource("../components/afterburner-chart/ChartControls.tsx");

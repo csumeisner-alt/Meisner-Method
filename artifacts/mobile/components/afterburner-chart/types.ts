@@ -9,7 +9,7 @@ export interface LedgerSignal extends ChartSignal {
   readonly executionAt?: string;
 }
 
-export type ChartStatus = "available" | "stale" | "unavailable";
+export type ChartStatus = "available" | "checking" | "stale" | "unavailable";
 
 export interface ChartPalette {
   background: string; foreground: string; card: string; border: string; muted: string;
