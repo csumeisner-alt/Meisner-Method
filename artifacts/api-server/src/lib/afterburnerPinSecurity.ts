@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { BlockList, isIP } from "node:net";
+import { performance } from "node:perf_hooks";
 
 export const PIN_WINDOW_MS = 15 * 60_000;
 export const NETWORK_FAILURE_LIMIT = 5;
@@ -8,6 +9,17 @@ export type PinDecision = { status: "allowed" | "invalid" | "limited"; retryAfte
 type Bucket = { failures: number; windowStartedAt: number; lockedUntil: number };
 type Queryable = { query: (sql: string, values?: any[]) => Promise<{ rows: any[] }> };
 type PoolLike = { connect: () => Promise<Queryable & { release: () => void }> };
+export type PinAuthorizationTimings = {
+  connectionMs?: number;
+  transactionMs?: number;
+  advisoryLockMs?: number;
+  readBucketsMs?: number;
+  writeBucketsMs?: number;
+  cleanupMs?: number;
+  commitMs?: number;
+  totalMs: number;
+};
+export type PinAuthorizationTimingObserver = (timings: PinAuthorizationTimings) => void;
 
 export function pinMatches(candidate: unknown, expected: string): boolean {
   if (typeof candidate !== "string" || !/^\d{4}$/.test(candidate)) return false;
@@ -91,25 +103,39 @@ export function createAfterburnerPinAuthorizer(
   pool: PoolLike,
   getSecret: () => string | undefined = () => process.env.SESSION_SECRET,
 ) {
-  return async (network: string, correct: () => boolean): Promise<PinDecision> => {
+  return async (
+    network: string,
+    correct: () => boolean,
+    onTiming?: PinAuthorizationTimingObserver,
+  ): Promise<PinDecision> => {
+    const totalStartedAt = performance.now();
+    const timings: PinAuthorizationTimings = { totalMs: 0 };
     const secret = getSecret();
     if (!secret || secret.length < 16) throw new Error("PIN protection secret is unavailable");
     const digest = createHmac("sha256", secret).update(`afterburner-pin:${network}`).digest("hex");
     const keys = ["global:V5", `network:${digest}`];
+    const connectionStartedAt = performance.now();
     const client = await pool.connect();
+    timings.connectionMs = performance.now() - connectionStartedAt;
     try {
+      let stageStartedAt = performance.now();
       await client.query("BEGIN");
+      timings.transactionMs = performance.now() - stageStartedAt;
       await client.query("SET LOCAL lock_timeout = '3s'");
       await client.query("SET LOCAL statement_timeout = '5s'");
       // One shared transaction lock serializes decisions across all API instances.
       // This prevents concurrent requests from all observing an available attempt.
+      stageStartedAt = performance.now();
       await client.query("SELECT pg_advisory_xact_lock(470051, 1)");
+      timings.advisoryLockMs = performance.now() - stageStartedAt;
+      stageStartedAt = performance.now();
       const { rows: clock } = await client.query("SELECT clock_timestamp() AS now");
       const now = new Date(clock[0].now).getTime();
       const { rows } = await client.query(
         "SELECT bucket_key, failures, window_started_at, locked_until FROM afterburner_pin_rate_limits WHERE bucket_key = ANY($1::text[]) FOR UPDATE",
         [keys],
       );
+      timings.readBucketsMs = performance.now() - stageStartedAt;
       const buckets = keys.map((key) => {
         const row = rows.find((entry) => entry.bucket_key === key);
         return row ? {
@@ -120,6 +146,7 @@ export function createAfterburnerPinAuthorizer(
       });
       const outcome = advancePinBuckets(buckets, now, correct);
       if (outcome.decision.status === "invalid") {
+        stageStartedAt = performance.now();
         for (let index = 0; index < keys.length; index += 1) {
           const bucket = outcome.buckets[index]!;
           await client.query(
@@ -130,20 +157,27 @@ export function createAfterburnerPinAuthorizer(
             [keys[index], bucket.failures, new Date(bucket.windowStartedAt), bucket.lockedUntil ? new Date(bucket.lockedUntil) : null],
           );
         }
+        timings.writeBucketsMs = performance.now() - stageStartedAt;
         // Bounded retention, not authentication state eviction: only expired buckets.
+        stageStartedAt = performance.now();
         await client.query(
           `DELETE FROM afterburner_pin_rate_limits WHERE bucket_key <> ALL($1::text[])
            AND window_started_at < $2 AND (locked_until IS NULL OR locked_until <= $3)`,
           [keys, new Date(now - PIN_WINDOW_MS * 2), new Date(now)],
         );
+        timings.cleanupMs = performance.now() - stageStartedAt;
       }
+      stageStartedAt = performance.now();
       await client.query("COMMIT");
+      timings.commitMs = performance.now() - stageStartedAt;
       return outcome.decision;
     } catch (error) {
       await client.query("ROLLBACK").catch(() => {});
       throw error;
     } finally {
+      timings.totalMs = performance.now() - totalStartedAt;
       client.release();
+      onTiming?.(timings);
     }
   };
 }

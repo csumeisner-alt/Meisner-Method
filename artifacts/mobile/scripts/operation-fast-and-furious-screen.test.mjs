@@ -35,12 +35,29 @@ test("settings row uses the supplied artwork and removes the VOO/SPXL dashboard 
 });
 
 test("dashboard checks the PIN through the API and never stores or ships it in the mobile bundle", () => {
-  assert.match(screen, /useGetOperationFastAndFuriousDashboard/);
+  assert.match(screen, /getOperationFastAndFuriousDashboard/);
+  assert.match(screen, /X-Afterburner-Request-Id/);
   assert.match(screen, /useInitializeAfterburnerV5ManualPosition/);
-  assert.match(screen, /fetchDashboard\(\{ data: \{ pin: pinValue \} \}\)/);
+  assert.match(screen, /body: JSON\.stringify\(\{ pin: pinValue \}\)/);
   assert.match(screen, /keyboardType="number-pad"/);
   assert.match(screen, /secureTextEntry/);
   assert.doesNotMatch(screen, /7373|OPERATION_FAST_AND_FURIOUS_PIN|AsyncStorage/);
+});
+
+test("unlock timing uses one opaque request ID without logging PIN or device identifiers", () => {
+  assert.match(screen, /Crypto\.randomUUID\(\)/);
+  assert.match(screen, /source === 'button' \? 'button_tap' : 'keyboard_submit'/);
+  assert.match(screen, /stage: 'client_validation'/);
+  assert.match(screen, /stage: 'request_start'/);
+  assert.match(screen, /stage: 'request_end'/);
+  assert.match(screen, /stage: 'dashboard_visible'/);
+  assert.match(screen, /tapToVisibleMs:/);
+  const timingPayloads = [...screen.matchAll(/console\.info\('\[afterburner-unlock-timing\]', \{([\s\S]*?)\}\);/g)]
+    .map((match) => match[1]);
+  assert.ok(timingPayloads.length >= 5);
+  for (const payload of timingPayloads) {
+    assert.doesNotMatch(payload, /\bpin\b|installationId|body:/i);
+  }
 });
 
 test("dashboard prioritizes the verified shared position and separates live quotes from daily V5 data", () => {

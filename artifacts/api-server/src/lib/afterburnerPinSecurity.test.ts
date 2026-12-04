@@ -4,7 +4,7 @@ import pg from "pg";
 import { randomUUID } from "node:crypto";
 import {
   advancePinBuckets, createAfterburnerPinAuthorizer, GLOBAL_FAILURE_LIMIT,
-  pinMatches, PIN_WINDOW_MS, resolvePinNetwork,
+  pinMatches, PIN_WINDOW_MS, resolvePinNetwork, type PinAuthorizationTimings,
 } from "./afterburnerPinSecurity.ts";
 
 test("network identity trusts only explicitly configured proxies and groups IPv6 privacy addresses", () => {
@@ -75,7 +75,16 @@ test("PostgreSQL PIN decisions survive new instances, serialize concurrent failu
       const rows = await restartedPool.query("SELECT bucket_key FROM afterburner_pin_rate_limits");
       assert.ok(rows.rows.every((row) => !row.bucket_key.includes("192.0.2") && !row.bucket_key.includes("1234")));
       await restartedPool.query("UPDATE afterburner_pin_rate_limits SET window_started_at=NOW()-INTERVAL '31 minutes', locked_until=NOW()-INTERVAL '1 minute'");
-      assert.equal((await restarted("192.0.2.1", () => true)).status, "allowed");
+      let observedTimings: PinAuthorizationTimings | undefined;
+      assert.equal((await restarted("192.0.2.1", () => true, (timings) => {
+        observedTimings = timings;
+      })).status, "allowed");
+      assert.ok(observedTimings);
+      for (const stage of [
+        "connectionMs", "transactionMs", "advisoryLockMs", "readBucketsMs", "commitMs", "totalMs",
+      ] as const) {
+        assert.ok(Number.isFinite(observedTimings[stage]), `${stage} should be measured`);
+      }
       // Drop only the isolated test table to simulate an unapplied schema.
       await restartedPool.query("DROP TABLE afterburner_pin_rate_limits");
       await assert.rejects(restarted("192.0.2.1", () => true));

@@ -1,4 +1,5 @@
 import express, { type Express } from "express";
+import { randomUUID } from "node:crypto";
 import cors from "cors";
 import pinoHttp from "pino-http";
 import { clerkMiddleware } from "@clerk/express";
@@ -13,10 +14,17 @@ import privacyRouter from "./routes/privacy.js";
 import { logger } from "./lib/logger.js";
 
 const app: Express = express();
+const afterburnerRequestIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 app.use(
   pinoHttp({
     logger,
+    genReqId(req) {
+      const requestId = req.headers["x-afterburner-request-id"];
+      return typeof requestId === "string" && afterburnerRequestIdPattern.test(requestId)
+        ? requestId
+        : randomUUID();
+    },
     serializers: {
       req(req) {
         return {

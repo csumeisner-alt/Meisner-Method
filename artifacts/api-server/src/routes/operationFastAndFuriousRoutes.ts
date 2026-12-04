@@ -1,6 +1,12 @@
 import { Router } from "express";
+import { randomUUID } from "node:crypto";
 import pg from "pg";
-import { fetchYahooChartPrice } from "../lib/marketPrice.ts";
+import { performance } from "node:perf_hooks";
+import {
+  createServerMarketPriceCache,
+  fetchYahooChartPrice,
+  type ServerMarketPriceCache,
+} from "../lib/marketPrice.ts";
 import { fetchRecordedAfterburnerHistory as fetchAfterburnerHistory } from "../lib/afterburnerRecordedHistoryProvider.ts";
 import { logger } from "../lib/logger.ts";
 import {
@@ -30,7 +36,13 @@ import {
   type AfterburnerNotificationDeliveryStatus,
   type AfterburnerNotificationPreferences,
 } from "../lib/afterburnerNotificationStore.ts";
-import { createAfterburnerPinAuthorizer, pinMatches, resolvePinNetwork, type PinDecision } from "../lib/afterburnerPinSecurity.ts";
+import {
+  createAfterburnerPinAuthorizer,
+  pinMatches,
+  resolvePinNetwork,
+  type PinAuthorizationTimings,
+  type PinDecision,
+} from "../lib/afterburnerPinSecurity.ts";
 
 const SYMBOLS = ["VOO", "SPXL"] as const;
 
@@ -39,6 +51,30 @@ const strategyPool = new Pool({
   connectionString: process.env["DATABASE_URL"],
   connectionTimeoutMillis: 3_000,
 });
+
+export function createAfterburnerDashboardQuoteLoader(
+  fetchPrice: (symbol: string) => Promise<number | null>,
+  cache: ServerMarketPriceCache = createServerMarketPriceCache(5_000, 2),
+  now: () => number = Date.now,
+) {
+  return async (symbol: string): Promise<{ currentPrice: number | null; observedAt: string | null }> => {
+    const cached = cache.get(symbol, now());
+    if (cached) {
+      return { currentPrice: cached.price, observedAt: new Date(cached.observedAtMs).toISOString() };
+    }
+    try {
+      const currentPrice = await fetchPrice(symbol);
+      if (Number.isFinite(currentPrice) && (currentPrice ?? 0) > 0) {
+        const observedAtMs = now();
+        cache.remember(symbol, currentPrice!, observedAtMs);
+        return { currentPrice, observedAt: new Date(observedAtMs).toISOString() };
+      }
+    } catch {
+      // Unavailable quotes remain unavailable; do not substitute stale data.
+    }
+    return { currentPrice: null, observedAt: null };
+  };
+}
 strategyPool.on("error", (err) => {
   logger.error({ err }, "AFTERBURNER strategy database connection error");
 });
@@ -71,12 +107,70 @@ export function createOperationFastAndFuriousRouter(
   ) => Promise<{ items: AfterburnerNotificationDeliveryStatus[]; hasMore: boolean }> = (
     (installationId) => readAfterburnerNotificationDeliveryStatus(strategyPool, installationId)
   ),
-  authorizePin: (network: string, correct: () => boolean) => Promise<PinDecision> = createAfterburnerPinAuthorizer(strategyPool),
+  authorizePin: (
+    network: string,
+    correct: () => boolean,
+    onTiming?: (timings: PinAuthorizationTimings) => void,
+  ) => Promise<PinDecision> = createAfterburnerPinAuthorizer(strategyPool),
 ) {
   const router = Router();
+  const loadDashboardQuote = createAfterburnerDashboardQuoteLoader(fetchPrice, undefined, now);
 
-  const authorize = async (req: any, res: any): Promise<boolean> => {
+  const requestIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const getRequestId = (req: any): string => {
+    const suppliedId = req.get("x-afterburner-request-id");
+    if (typeof suppliedId === "string" && requestIdPattern.test(suppliedId)) return suppliedId;
+    if (typeof req.id === "string" && requestIdPattern.test(req.id)) return req.id;
+    return randomUUID();
+  };
+  const startRequestTiming = (req: any, res: any) => {
+    const requestId = getRequestId(req);
+    const startedAt = performance.now();
+    const timings: Record<string, number | string | PinAuthorizationTimings> = {
+      serverReceiptToResponseStartMs: 0,
+    };
+    let responseWriteStartedAt: number | null = null;
+    res.set("X-Afterburner-Request-Id", requestId);
+    res.once("finish", () => {
+      if (responseWriteStartedAt !== null) {
+        timings.responseWriteToFinishMs = performance.now() - responseWriteStartedAt;
+      }
+      timings.serverTotalMs = performance.now() - startedAt;
+      const log = req.log?.info?.bind(req.log) ?? logger.info.bind(logger);
+      log(
+        { requestId, stage: "unlock_request", statusCode: res.statusCode, timings },
+        "AFTERBURNER unlock timing",
+      );
+    });
+    return {
+      requestId,
+      timings,
+      startResponseWrite() {
+        responseWriteStartedAt = performance.now();
+        timings.serverReceiptToResponseStartMs = responseWriteStartedAt - startedAt;
+      },
+    };
+  };
+  const measureStage = async <T>(
+    timings: Record<string, number | string | PinAuthorizationTimings>,
+    stage: string,
+    task: () => Promise<T>,
+  ): Promise<T> => {
+    const startedAt = performance.now();
+    try {
+      return await task();
+    } finally {
+      timings[stage] = performance.now() - startedAt;
+    }
+  };
+
+  const authorize = async (
+    req: any,
+    res: any,
+    timings: Record<string, number | string | PinAuthorizationTimings> = {},
+  ): Promise<boolean> => {
     res.set("Cache-Control", "no-store");
+    const authorizationStartedAt = performance.now();
     const clientKey = req.get("x-operation-client-id");
     if (
       typeof clientKey !== "string"
@@ -94,7 +188,13 @@ export function createOperationFastAndFuriousRouter(
     }
 
     try {
-      const decision = await authorizePin(resolvePinNetwork(req), () => pinMatches(req.body?.pin, expectedPin));
+      const decision = await authorizePin(
+        resolvePinNetwork(req),
+        () => pinMatches(req.body?.pin, expectedPin),
+        (databaseTimings) => { timings.rateLimitDatabase = databaseTimings; },
+      );
+      timings.authorizationMs = performance.now() - authorizationStartedAt;
+      timings.authorizationDecision = decision.status;
       if (decision.status === "allowed") return true;
       if (decision.status === "limited") {
         res.set("Retry-After", String(decision.retryAfterSeconds ?? 900));
@@ -103,6 +203,7 @@ export function createOperationFastAndFuriousRouter(
         res.status(401).json({ error: "INVALID_PIN", message: "The access PIN is incorrect." });
       }
     } catch {
+      timings.authorizationMs = performance.now() - authorizationStartedAt;
       // Fail closed; do not log network identifiers, candidate PINs, or credentials.
       res.status(503).json({ error: "PIN_PROTECTION_UNAVAILABLE", message: "Access protection is temporarily unavailable. Please try again later." });
     }
@@ -110,44 +211,38 @@ export function createOperationFastAndFuriousRouter(
   };
 
   router.post("/operation-fast-and-furious/dashboard", async (req: any, res: any): Promise<void> => {
-    if (!await authorize(req, res)) return;
-    const observedAt = new Date(now()).toISOString();
+    const requestTiming = startRequestTiming(req, res);
+    const { timings } = requestTiming;
+    if (!await authorize(req, res, timings)) return;
     const [quotes, historyResult, strategyResult, signalHistoryResult, preferenceResult] = await Promise.all([
-      Promise.all(SYMBOLS.map(async (symbol) => {
-      try {
-        const currentPrice = await fetchPrice(symbol);
-        return {
-          symbol,
-          currentPrice: Number.isFinite(currentPrice) && (currentPrice ?? 0) > 0 ? currentPrice : null,
-          observedAt: currentPrice != null && Number.isFinite(currentPrice) && currentPrice > 0
-            ? observedAt
-            : null,
-        };
-      } catch {
-        return { symbol, currentPrice: null, observedAt: null };
-      }
-      })),
-      getValidatedHistory().then(
+      measureStage(timings, "marketQuoteFetchMs", () => Promise.all(SYMBOLS.map(async (symbol) => {
+        const quote = await loadDashboardQuote(symbol);
+        return { symbol, ...quote };
+      }))),
+      measureStage(timings, "validatedHistoryMs", () => getValidatedHistory()).then(
         (history) => ({ history, error: null as unknown }),
         (error: unknown) => ({ history: null, error }),
       ),
-      (getStrategyState
+      measureStage(timings, "strategyStateMs", () => (getStrategyState
         ? getStrategyState()
-        : readAfterburnerStrategyState(strategyPool)).then(
+        : readAfterburnerStrategyState(strategyPool))).then(
         (state) => ({ state, error: null as unknown }),
         (error: unknown) => ({ state: null, error }),
       ),
-      getSignalHistory().then(
+      measureStage(timings, "signalHistoryMs", () => getSignalHistory()).then(
         (entries) => ({ entries, error: null as unknown }),
         (error: unknown) => ({ entries: null, error }),
       ),
-      getNotificationPreferences(String(req.get("x-operation-client-id"))).then(
+      measureStage(timings, "notificationPreferencesMs", () => (
+        getNotificationPreferences(String(req.get("x-operation-client-id")))
+      )).then(
         (preferences) => ({ preferences, error: null as unknown }),
         (error: unknown) => ({ preferences: null, error }),
       ),
     ]);
     if (signalHistoryResult.error || !signalHistoryResult.entries) {
       logger.warn({ err: signalHistoryResult.error }, "AFTERBURNER signal ledger is unavailable to the dashboard");
+      requestTiming.startResponseWrite();
       res.status(503).json({
         error: "SIGNAL_HISTORY_UNAVAILABLE",
         message: "AFTERBURNER signal history is temporarily unavailable.",
@@ -179,6 +274,7 @@ export function createOperationFastAndFuriousRouter(
     if (preferenceResult.error) {
       logger.warn({ err: preferenceResult.error }, "AFTERBURNER notification preferences are unavailable to the dashboard");
     }
+    requestTiming.startResponseWrite();
     res.json({
       quotes,
       strategy: dashboardStrategy,

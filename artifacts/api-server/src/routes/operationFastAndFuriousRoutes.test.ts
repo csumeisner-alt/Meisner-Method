@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { once } from "node:events";
 import express from "express";
-import { buildChartPoints, createOperationFastAndFuriousRouter } from "./operationFastAndFuriousRoutes.ts";
+import {
+  buildChartPoints,
+  createAfterburnerDashboardQuoteLoader,
+  createOperationFastAndFuriousRouter,
+} from "./operationFastAndFuriousRoutes.ts";
 import {
   calculateSma100,
   InvalidAfterburnerHistoryError,
@@ -112,6 +116,31 @@ test("chart transports every warmed-up daily close and original SMA without samp
     assert.equal(point.closePrice, history.candles[index + 99]!.close);
     assert.equal(point.sma100, expectedSmas[index + 99]);
   }
+});
+
+test("dashboard quote cache is short-lived and preserves the source retrieval time", async () => {
+  let currentTime = 10_000;
+  let providerCalls = 0;
+  const loadQuote = createAfterburnerDashboardQuoteLoader(
+    async () => {
+      providerCalls += 1;
+      return 601.23;
+    },
+    undefined,
+    () => currentTime,
+  );
+
+  const first = await loadQuote("VOO");
+  currentTime += 4_000;
+  const cached = await loadQuote("VOO");
+  assert.deepEqual(cached, first);
+  assert.equal(providerCalls, 1);
+
+  currentTime += 1_001;
+  const refreshed = await loadQuote("VOO");
+  assert.equal(providerCalls, 2);
+  assert.equal(refreshed.currentPrice, 601.23);
+  assert.equal(refreshed.observedAt, new Date(currentTime).toISOString());
 });
 
 async function withApi(
@@ -318,6 +347,54 @@ test("dashboard rejects missing or malformed anonymous client IDs before checkin
       message: "The anonymous client ID is invalid.",
     });
   });
+});
+
+test("dashboard correlates an opaque request ID and performs no data reads before authorization", async () => {
+  const requestId = "7a43d39c-a322-4d5f-9b83-0f469e691e93";
+  let dashboardRead = false;
+  await withApi(
+    async () => {
+      dashboardRead = true;
+      return 601;
+    },
+    () => "7373",
+    async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/operation-fast-and-furious/dashboard`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-operation-client-id": CLIENT_ID,
+          "x-afterburner-request-id": requestId,
+        },
+        body: JSON.stringify({ pin: "0000" }),
+      });
+      assert.equal(response.status, 401);
+      assert.equal(response.headers.get("x-afterburner-request-id"), requestId);
+      assert.deepEqual(await response.json(), {
+        error: "INVALID_PIN",
+        message: "The access PIN is incorrect.",
+      });
+    },
+    DEFAULT_NOW,
+    async () => {
+      dashboardRead = true;
+      return unavailableState();
+    },
+    undefined,
+    async () => {
+      dashboardRead = true;
+      return dashboardHistory();
+    },
+    async () => {
+      dashboardRead = true;
+      return [];
+    },
+    async () => {
+      dashboardRead = true;
+      return { signalsEnabled: false, healthEnabled: false };
+    },
+  );
+  assert.equal(dashboardRead, false);
 });
 
 test("valid PIN returns only the current VOO and SPXL quotes without login", async () => {

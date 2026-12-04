@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import * as Crypto from 'expo-crypto';
 import {
   ActivityIndicator,
   AppState,
@@ -14,8 +15,8 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
+  getOperationFastAndFuriousDashboard,
   useInitializeAfterburnerV5ManualPosition,
-  useGetOperationFastAndFuriousDashboard,
   type AfterburnerNotificationDeliveryStatusItem,
   type AfterburnerNotificationDeliveryStatusResponse,
   type AfterburnerDailyChartPoint,
@@ -34,6 +35,18 @@ import { useApi } from '@/hooks/useApi';
 import { AfterburnerSignalHistory } from '@/components/AfterburnerSignalHistory';
 
 const REFRESH_INTERVAL_MS = 2 * 60_000;
+const timingNow = () => globalThis.performance?.now?.() ?? Date.now();
+
+type UnlockTimingContext = {
+  requestId: string;
+  tappedAt: number;
+  validationMs: number;
+};
+
+type PendingUnlockUiTiming = UnlockTimingContext & {
+  requestStartedAt: number;
+  networkApiMs: number;
+};
 
 function formatPrice(price: number | null) {
   return price == null
@@ -91,11 +104,6 @@ export default function OperationFastAndFuriousScreen() {
   } = usePushNotifications();
   const [focused, setFocused] = useState(false);
   const [installationId, setInstallationId] = useState('');
-  const { mutateAsync: fetchDashboard, reset: resetDashboardMutation } = useGetOperationFastAndFuriousDashboard({
-    request: installationId
-      ? { headers: { 'X-Operation-Client-Id': installationId } }
-      : undefined,
-  });
   const { mutateAsync: initializeStrategy } = useInitializeAfterburnerV5ManualPosition({
     request: installationId
       ? { headers: { 'X-Operation-Client-Id': installationId } }
@@ -123,6 +131,8 @@ export default function OperationFastAndFuriousScreen() {
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [unlockUiRequestId, setUnlockUiRequestId] = useState<string | null>(null);
+  const pendingUnlockUiTimingRef = useRef<PendingUnlockUiTiming | null>(null);
   const refreshBusyRef = useRef(false);
   const lastRefreshAtRef = useRef(0);
   const topInset = Platform.OS === 'web' ? 67 : insets.top;
@@ -161,14 +171,43 @@ export default function OperationFastAndFuriousScreen() {
     }
   }, [apiFetch, installationId]);
 
-  const refreshPrices = useCallback(async (pinValue: string): Promise<boolean> => {
+  const refreshPrices = useCallback(async (
+    pinValue: string,
+    unlockTiming?: UnlockTimingContext,
+  ): Promise<boolean> => {
     if (refreshBusyRef.current || pinValue.length !== 4 || !installationId) return false;
     refreshBusyRef.current = true;
     setRefreshing(true);
     setError('');
     const notificationVersion = notificationMutationVersionRef.current;
+    const requestStartedAt = timingNow();
     try {
-      const response = await fetchDashboard({ data: { pin: pinValue } });
+      if (unlockTiming) {
+        console.info('[afterburner-unlock-timing]', {
+          requestId: unlockTiming.requestId,
+          stage: 'request_start',
+          clientValidationMs: unlockTiming.validationMs,
+          elapsedSinceTapMs: requestStartedAt - unlockTiming.tappedAt,
+        });
+      }
+      const response = await getOperationFastAndFuriousDashboard(
+        { pin: pinValue },
+        {
+          headers: {
+            'X-Operation-Client-Id': installationId,
+            ...(unlockTiming ? { 'X-Afterburner-Request-Id': unlockTiming.requestId } : {}),
+          },
+        },
+      );
+      const responseReceivedAt = timingNow();
+      if (unlockTiming) {
+        console.info('[afterburner-unlock-timing]', {
+          requestId: unlockTiming.requestId,
+          stage: 'request_end',
+          networkApiMs: responseReceivedAt - requestStartedAt,
+          httpResult: 'success',
+        });
+      }
       void refreshDeliveryStatus(pinValue);
       setQuotes(response.quotes);
       setStrategy(response.strategy);
@@ -186,11 +225,26 @@ export default function OperationFastAndFuriousScreen() {
         .at(-1) ?? null;
       setCheckedAt(latestObservation);
       lastRefreshAtRef.current = Date.now();
+      if (unlockTiming) {
+        pendingUnlockUiTimingRef.current = {
+          ...unlockTiming,
+          requestStartedAt,
+          networkApiMs: responseReceivedAt - requestStartedAt,
+        };
+      }
       if (response.quotes.every((quote) => quote.currentPrice == null)) {
         setError('Live prices are temporarily unavailable. Try refreshing again.');
       }
       return true;
     } catch (requestError) {
+      if (unlockTiming) {
+        console.info('[afterburner-unlock-timing]', {
+          requestId: unlockTiming.requestId,
+          stage: 'request_end',
+          networkApiMs: timingNow() - requestStartedAt,
+          httpResult: 'error',
+        });
+      }
       const status = typeof requestError === 'object' && requestError !== null && 'status' in requestError
         ? Number((requestError as { status?: unknown }).status)
         : null;
@@ -220,7 +274,7 @@ export default function OperationFastAndFuriousScreen() {
       setRefreshing(false);
       refreshBusyRef.current = false;
     }
-  }, [authorized, fetchDashboard, installationId, refreshDeliveryStatus]);
+  }, [apiFetch, authorized, installationId, refreshDeliveryStatus]);
 
   const updateNotificationPreference = useCallback(async (
     preference: 'signalsEnabled' | 'healthEnabled',
@@ -270,16 +324,54 @@ export default function OperationFastAndFuriousScreen() {
     requestPermissionAndGetToken,
   ]);
 
-  const submitPin = useCallback(async () => {
+  const submitPin = useCallback(async (source: 'button' | 'keyboard' = 'button') => {
+    const tappedAt = timingNow();
+    const requestId = Crypto.randomUUID();
+    console.info('[afterburner-unlock-timing]', {
+      requestId,
+      stage: source === 'button' ? 'button_tap' : 'keyboard_submit',
+    });
+    const validationStartedAt = timingNow();
     if (pin.length !== 4 || !installationId) {
+      console.info('[afterburner-unlock-timing]', {
+        requestId,
+        stage: 'client_validation',
+        valid: false,
+        clientValidationMs: timingNow() - validationStartedAt,
+      });
       setError('Enter the four-digit PIN to continue.');
       return;
     }
-    const accepted = await refreshPrices(pin);
+    const validationMs = timingNow() - validationStartedAt;
+    console.info('[afterburner-unlock-timing]', {
+      requestId,
+      stage: 'client_validation',
+      valid: true,
+      clientValidationMs: validationMs,
+    });
+    const accepted = await refreshPrices(pin, { requestId, tappedAt, validationMs });
     // A response with usable data, including one temporarily unavailable fund,
     // authorizes this in-memory view. Invalid PINs reset authorized in catch.
-    if (accepted) setAuthorized(true);
+    if (accepted) {
+      setAuthorized(true);
+      setUnlockUiRequestId(requestId);
+    }
   }, [installationId, pin, refreshPrices]);
+
+  useEffect(() => {
+    if (!authorized || !unlockUiRequestId) return;
+    const timing = pendingUnlockUiTimingRef.current;
+    if (!timing || timing.requestId !== unlockUiRequestId) return;
+    console.info('[afterburner-unlock-timing]', {
+      requestId: timing.requestId,
+      stage: 'dashboard_visible',
+      clientValidationMs: timing.validationMs,
+      networkApiMs: timing.networkApiMs,
+      tapToVisibleMs: timingNow() - timing.tappedAt,
+      responseToVisibleMs: timingNow() - (timing.requestStartedAt + timing.networkApiMs),
+    });
+    pendingUnlockUiTimingRef.current = null;
+  }, [authorized, unlockUiRequestId]);
 
   const manuallyInitializePosition = useCallback(async (position: 'SPXL' | 'VOO') => {
     if (refreshBusyRef.current || pin.length !== 4 || !installationId) return;
@@ -321,8 +413,9 @@ export default function OperationFastAndFuriousScreen() {
     setDeliveryStatusHasMore(false);
     setCheckedAt(null);
     setError('');
-    resetDashboardMutation();
-  }, [focused, resetDashboardMutation]);
+    setUnlockUiRequestId(null);
+    pendingUnlockUiTimingRef.current = null;
+  }, [focused]);
 
   useFocusEffect(useCallback(() => {
     setFocused(true);
@@ -403,7 +496,7 @@ export default function OperationFastAndFuriousScreen() {
               maxLength={4}
               autoFocus={Platform.OS !== 'web'}
               returnKeyType="done"
-              onSubmitEditing={() => { void submitPin(); }}
+              onSubmitEditing={() => { void submitPin('keyboard'); }}
               placeholder="••••"
               placeholderTextColor={colors.mutedForeground}
               style={[styles.pinInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
@@ -420,7 +513,7 @@ export default function OperationFastAndFuriousScreen() {
               accessibilityRole="button"
               accessibilityState={{ disabled: pin.length !== 4 || refreshing || !installationId }}
               disabled={pin.length !== 4 || refreshing || !installationId}
-              onPress={() => { void submitPin(); }}
+              onPress={() => { void submitPin('button'); }}
               style={[
                 styles.primaryButton,
                 { backgroundColor: colors.primary, opacity: pin.length === 4 && !refreshing && installationId ? 1 : 0.48 },
