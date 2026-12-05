@@ -60,3 +60,9 @@ Market orders should fill automatically using the latest positive provider quote
 **Why:** The user said re-reviewing a changed market quote is frustrating and asked market orders in all simulated accounts to fill automatically at whatever valid price is available.
 
 **How to apply:** Keep the quote estimate/disclosure, but do not reject market orders for price changes, stale timestamps, or closed sessions when a positive provider price exists. Use the latest available quote for both risk checks and the fill, and retain explicit errors only when no valid price exists or a separate account rule blocks the trade.
+
+The three standard paper accounts have no single-position concentration cap; a user may invest up to available buying power in one holding. Keep event-competition position limits unchanged.
+
+**Why:** The user requested unrestricted position concentration for the three personal paper portfolios, not a change to competition rules or account buying-power safeguards.
+
+**How to apply:** Remove only the standard-account concentration rejection. Preserve funds/settlement checks, short collateral requirements, and event-specific constraints.

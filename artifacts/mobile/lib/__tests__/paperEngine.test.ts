@@ -18,7 +18,7 @@ import {
   getAvailableSettledBuyingPower,
   getTPlusOneSettlementDate,
   DIVIDEND_INTERVAL_MS,
-  MAX_POSITION_FRACTION,
+  MAX_EVENT_POSITION_FRACTION,
 } from '../paperEngine.ts';
 
 import type { PaperAccount, PaperOrder, PaperLot, PaperPosition } from '../paperMath.ts';
@@ -418,10 +418,34 @@ test('market and pending fills leave another account with the same ticker untouc
   assert.equal(result.updatedPositions.find((position) => position.accountId === 'a1')?.shares, 2);
 });
 
-test('checkRisk — fails when position would exceed 40% of portfolio', () => {
-  const account = mkAccount({ cash: 100_000 });
+test('checkRisk — Tiger, Borg, and Fireball may put 100% into one position', () => {
+  for (const id of ['tiger', 'borg', 'fireball']) {
+    const account = mkAccount({ id, cash: 100_000 });
+    const result = checkRisk({
+      side: 'buy', shares: 1000, orderType: 'market', symbol: 'AAPL',
+      currentPrice: 100, account, accountPositions: [], quotes: {},
+    });
+    assert.equal(result, null, `${id} should not be rejected by a position concentration cap.`);
+  }
+});
+
+test('checkRisk — event accounts retain their 40% position cap', () => {
+  const account = mkAccount({ id: 'paper-event:test', cash: 100_000 });
   const result = checkRisk({
-    side: 'buy', shares: 1000, orderType: 'market', symbol: 'AAPL',
+    side: 'buy', shares: 500, orderType: 'market', symbol: 'AAPL',
+    currentPrice: 100,
+    account,
+    accountPositions: [mkPosition({ accountId: account.id, symbol: 'AAPL', shares: 200, avgCost: 100 })],
+    quotes: { AAPL: { price: 100 } },
+  });
+  assert.ok(result?.includes('40%'));
+  assert.equal(MAX_EVENT_POSITION_FRACTION, 0.4);
+});
+
+test('checkRisk — event short positions retain their concentration cap', () => {
+  const account = mkAccount({ id: 'paper-lightning:test', cash: 100_000 });
+  const result = checkRisk({
+    side: 'sell', intent: 'short', shares: 500, orderType: 'market', symbol: 'AAPL',
     currentPrice: 100, account, accountPositions: [], quotes: {},
   });
   assert.ok(result?.includes('40%'));

@@ -8,7 +8,7 @@
  *  - FIFO cost-basis sell
  *  - T+1 cash settlement for regular paper portfolios; instant settlement for event portfolios
  *  - Monthly dividend credits
- *  - Risk checks (buying power, max position size, share availability)
+ *  - Risk checks (buying power, event position limits, share availability)
  */
 
 import {
@@ -27,8 +27,8 @@ import {
 import { isPaperChallengeAccountId } from './paperChallenge.ts';
 
 // ── Constants ─────────────────────────────────────────────────────────────
-/** Maximum fraction of portfolio value a single position may represent (40 %). */
-export const MAX_POSITION_FRACTION = 0.4;
+/** Maximum fraction of an event portfolio a single position may represent (40 %). */
+export const MAX_EVENT_POSITION_FRACTION = 0.4;
 
 /** How many milliseconds between monthly dividend credits (~30 days). */
 export const DIVIDEND_INTERVAL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -406,7 +406,7 @@ export function creditDividends(
 
 // ── Risk checks ───────────────────────────────────────────────────────────
 /**
- * Validate an order against buying power, position-size limits, and share
+ * Validate an order against buying power, applicable position-size limits, and share
  * availability.  Returns `null` when the order is acceptable, or an
  * error message string the UI can display.
  */
@@ -558,7 +558,11 @@ export function checkRisk(args: {
     const pendingSymbolValue = activePending
       .filter((order) => order.intent === 'short' && order.symbol === symbol)
       .reduce((sum, order) => sum + order.shares * pendingOrderPrice(order, currentPrice), 0);
-    if ((existingValue + pendingSymbolValue + shares * estimatedPrice) / Math.max(equity, 1) > MAX_POSITION_FRACTION) {
+    if (
+      isPaperChallengeAccountId(account.id)
+      && (existingValue + pendingSymbolValue + shares * estimatedPrice) / Math.max(equity, 1)
+        > MAX_EVENT_POSITION_FRACTION
+    ) {
       return `This would put more than 40% of your portfolio in ${symbol} (max 40%).`;
     }
   } else if (intent === 'cover') {
@@ -585,7 +589,6 @@ export function checkRisk(args: {
     if (cost > availableCash) {
       return `Insufficient buying power. Need ${fmt(cost)}, but ${fmt(pendingBuyCost)} is already committed to pending buys.`;
     }
-    // Max position size: 40 % of total portfolio value
     const portfolioValue =
       account.cash +
       (account.unsettledCash ?? 0) +
@@ -608,7 +611,11 @@ export function checkRisk(args: {
       }, 0);
     const newPositionValue = existingValue + pendingSymbolValue + cost;
     const postTradeValue = portfolioValue + cost;
-    if (postTradeValue > 0 && newPositionValue / postTradeValue > MAX_POSITION_FRACTION) {
+    if (
+      isPaperChallengeAccountId(account.id)
+      && postTradeValue > 0
+      && newPositionValue / postTradeValue > MAX_EVENT_POSITION_FRACTION
+    ) {
       const pct = ((newPositionValue / postTradeValue) * 100).toFixed(0);
       return `This would put ${pct}% of your portfolio in ${symbol} (max 40%).`;
     }
