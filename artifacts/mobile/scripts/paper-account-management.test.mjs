@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  getPaperAccountDisplayName,
   getAdjacentPaperAccountId,
   renamePaperAccount,
   resetPaperAccountData,
 } from "../lib/paperAccountManagement.ts";
+import { createDefaultPaperCache } from "../lib/paperCache.ts";
 import { computePaperEquity, INITIAL_BALANCE } from "../lib/paperMath.ts";
 
 const accounts = [
@@ -31,6 +33,25 @@ test("renaming changes only the requested account and ignores blank names", () =
   ]);
   assert.equal(renamePaperAccount(accounts, "borg", "  "), accounts);
   assert.deepEqual(accounts[1], { id: "borg", name: "Borg", cash: 100_000, createdAt: "2026-01-01T00:00:00.000Z" });
+});
+
+test("paper account labels use saved names and map legacy defaults to Tiger, Borg, and Fireball", () => {
+  const legacyAccounts = [
+    { id: "one", name: "Strategy 1" },
+    { id: "two", name: "Strategy 2" },
+    { id: "three", name: "Strategy 3" },
+  ];
+  assert.deepEqual(
+    legacyAccounts.map((account, index) => getPaperAccountDisplayName(account, index)),
+    ["Tiger", "Borg", "Fireball"],
+  );
+
+  const renamed = renamePaperAccount(accounts, "borg", "Long Term");
+  assert.equal(getPaperAccountDisplayName(renamed[1], 1), "Long Term");
+  assert.deepEqual(
+    createDefaultPaperCache().accounts.map((account) => account.name),
+    ["Tiger", "Borg", "Fireball"],
+  );
 });
 
 test("reset removes only the selected account's trades and restores its cash", () => {

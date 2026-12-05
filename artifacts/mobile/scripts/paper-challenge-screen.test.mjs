@@ -1545,7 +1545,9 @@ test("paper dashboard switches accounts from the summary or selector and keeps a
   assert.match(screen, /visible=\{showAccountManagement\}/);
   assert.match(screen, /testID="paper-account-management-list"/);
   assert.match(screen, /Choose an account or swipe the summary/);
-  assert.match(screen, /\['Tiger', 'Borg', 'Fireball'\]/);
+  assert.match(screen, /getPaperAccountDisplayName\(account, selectedAccountIndex\)/);
+  assert.match(screen, /getPaperAccountDisplayName\(acct, accountIndex\)/);
+  assert.doesNotMatch(screen, /Saved as \$\{acct\.name\}/);
   assert.match(screen, /'Event Arena'/);
   assert.match(screen, /accountChoiceValues/);
   assert.match(screen, /activeAccountBadgeText}>ACTIVE/);
@@ -1572,7 +1574,7 @@ test("paper dashboard switches accounts from the summary or selector and keeps a
   assert.match(screen, /const activeChallengeEnrollment = challengeEnrollments\.find/);
   assert.match(screen, /onSubmitEditing=\{\(\) => \{ void renameAccount\(acct\.id, renameDraft\); setRenameId\(''\); \}\}/);
   assert.match(screen, /onBlur=\{\(\) => \{ void renameAccount\(acct\.id, renameDraft\); setRenameId\(''\); \}\}/);
-  assert.match(screen, /Alert\.alert\(\s*'Reset Account',\s*`Reset "\$\{acct\.name\}" to \$100,000\? All positions and trade history will be lost\.`/);
+  assert.match(screen, /Alert\.alert\(\s*'Reset Account',\s*`Reset "\$\{isEventAcct \? acct\.name : portfolioLabel\}" to \$100,000\? All positions and trade history will be lost\.`/);
   assert.match(screen, /\{ text: 'Cancel', style: 'cancel' \}/);
   assert.match(screen, /onPress: \(\) => \{ void resetAccount\(acct\.id\); \}/);
   assert.match(screen, /resetPaperAccountData\(\{/);

@@ -126,6 +126,7 @@ import {
   shouldOfferLightningRoundTradeEnrollment,
 } from '@/lib/lightningRoundPreparation';
 import {
+  getPaperAccountDisplayName,
   renamePaperAccount,
   resetPaperAccountData,
 } from '@/lib/paperAccountManagement';
@@ -321,8 +322,6 @@ const PAPER_TAB_GROUPS: {
   { id: 'activity', label: 'Activity', icon: 'activity', tabs: ['orders', 'history'] },
   { id: 'insights', label: 'Insights', icon: 'bar-chart-2', tabs: ['analytics', 'dividends', 'growth'] },
 ];
-const PAPER_ACCOUNT_DISPLAY_NAMES = ['Tiger', 'Borg', 'Fireball'] as const;
-
 const HISTORY_RANGES = [
   { id: '1D', ms: 86_400_000 },
   { id: '1W', ms: 7 * 86_400_000 },
@@ -747,7 +746,9 @@ export default function PaperScreen() {
         ? 'Penny Stock Mayhem'
         : getPaperChallengeEnrollmentForAccount(paperChallenge, account.id)?.eventType === 'one-stock-challenge'
           ? 'The One-Stock Challenge' : 'Event Arena'
-    : PAPER_ACCOUNT_DISPLAY_NAMES[selectedAccountIndex] ?? account?.name ?? 'Paper account';
+    : account
+      ? getPaperAccountDisplayName(account, selectedAccountIndex)
+      : 'Paper account';
   const selectedAccountPosition = visibleAccounts.findIndex((item) => item.id === account?.id);
   const isSelectedEventAccount = !!account && isPaperChallengeAccountId(account.id);
   const selectedEventEnrollment = isSelectedEventAccount && account
@@ -5072,7 +5073,7 @@ export default function PaperScreen() {
                   const accountIndex = regularAccounts.findIndex((item) => item.id === acct.id);
                   const portfolioLabel = isEventAcct
                     ? isLightningAcct ? 'Lightning Round' : 'Event Arena'
-                    : PAPER_ACCOUNT_DISPLAY_NAMES[accountIndex] ?? acct.name;
+                    : getPaperAccountDisplayName(acct, accountIndex);
                   return (
                     <View
                       key={acct.id}
@@ -5109,9 +5110,6 @@ export default function PaperScreen() {
                           )}
                           {isEventAcct && <Feather name="award" size={15} color={BUY_COLOR} />}
                         </View>
-                        {acct.name !== portfolioLabel && !isEventAcct && (
-                          <Text style={styles.accountStoredName} numberOfLines={1}>Saved as {acct.name}</Text>
-                        )}
                         {isEventAcct && (
                           <>
                             <View testID="paper-event-account-badge" style={styles.eventAccountBadge}>
@@ -5140,7 +5138,7 @@ export default function PaperScreen() {
                         {renameId === acct.id ? (
                           <TextInput
                             testID={`rename-paper-account-input-${acct.id}`}
-                            accessibilityLabel={`New name for ${acct.name}`}
+                            accessibilityLabel={`New name for ${isEventAcct ? acct.name : portfolioLabel}`}
                             style={styles.renameInput}
                             value={renameDraft}
                             onChangeText={setRenameDraft}
@@ -5154,8 +5152,11 @@ export default function PaperScreen() {
                           <TouchableOpacity
                             testID={`rename-paper-account-${acct.id}`}
                             accessibilityRole="button"
-                            accessibilityLabel={`Rename ${acct.name}`}
-                            onPress={() => { setRenameId(acct.id); setRenameDraft(acct.name); }}
+                            accessibilityLabel={`Rename ${isEventAcct ? acct.name : portfolioLabel}`}
+                            onPress={() => {
+                              setRenameId(acct.id);
+                              setRenameDraft(isEventAcct ? acct.name : portfolioLabel);
+                            }}
                             style={styles.accountManageButton}
                           >
                             <Feather name="edit-2" size={13} color={DIM} />
@@ -5169,13 +5170,13 @@ export default function PaperScreen() {
                             ? isArchivedEventAccount
                               ? 'Completed championship account is read-only'
                               : 'Reset unavailable until the active event ends'
-                            : `Reset ${acct.name}`}
+                            : `Reset ${isEventAcct ? acct.name : portfolioLabel}`}
                           accessibilityState={{ disabled: isEventAcctResetLocked }}
                           disabled={isEventAcctResetLocked}
                           onPress={() =>
                             Alert.alert(
                               'Reset Account',
-                              `Reset "${acct.name}" to $100,000? All positions and trade history will be lost.`,
+                              `Reset "${isEventAcct ? acct.name : portfolioLabel}" to $100,000? All positions and trade history will be lost.`,
                               [
                                 { text: 'Cancel', style: 'cancel' },
                                 {
@@ -6317,7 +6318,6 @@ const styles = StyleSheet.create({
   accountSelectHit: { flex: 1, minWidth: 0, paddingVertical: 13, paddingHorizontal: 13 },
   accountChoiceCopy: { flex: 1, minWidth: 0 },
   accountChoiceTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
-  accountStoredName: { color: DIM, fontFamily: 'Inter_400Regular', fontSize: 10, marginTop: 2 },
   accountChoiceValues: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 3, marginTop: 7 },
   accountChoiceValue: { color: '#d9d4c9', fontFamily: 'Inter_600SemiBold', fontSize: 10 },
   accountChoiceLabel: { color: DIM, fontFamily: 'Inter_600SemiBold', fontSize: 8, letterSpacing: 0.65 },

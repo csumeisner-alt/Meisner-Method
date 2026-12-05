@@ -10,6 +10,18 @@ export type PaperAccountData = {
   lots: PaperLot[];
 };
 
+const DEFAULT_PAPER_ACCOUNT_NAMES = ['Tiger', 'Borg', 'Fireball'] as const;
+
+export function getPaperAccountDisplayName(
+  account: Pick<PaperAccount, 'name'>,
+  regularAccountIndex: number,
+): string {
+  const defaultName = DEFAULT_PAPER_ACCOUNT_NAMES[regularAccountIndex];
+  const legacyGeneratedName = `Strategy ${regularAccountIndex + 1}`;
+  if (defaultName && account.name === legacyGeneratedName) return defaultName;
+  return account.name.trim() || defaultName || 'Paper account';
+}
+
 export function getAdjacentPaperAccountId(
   eligibleAccounts: Pick<PaperAccount, 'id'>[],
   currentId: string,

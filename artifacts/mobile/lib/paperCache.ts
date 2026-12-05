@@ -27,9 +27,9 @@ export function createDefaultPaperCache(): StoredPaperCache {
   const now = new Date().toISOString();
   const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
   const accounts: PaperAccount[] = [
-    { id: uid(), name: 'Strategy 1', cash: INITIAL_BALANCE, createdAt: now },
-    { id: uid(), name: 'Strategy 2', cash: INITIAL_BALANCE, createdAt: now },
-    { id: uid(), name: 'Strategy 3', cash: INITIAL_BALANCE, createdAt: now },
+    { id: uid(), name: 'Tiger', cash: INITIAL_BALANCE, createdAt: now },
+    { id: uid(), name: 'Borg', cash: INITIAL_BALANCE, createdAt: now },
+    { id: uid(), name: 'Fireball', cash: INITIAL_BALANCE, createdAt: now },
   ];
 
   return {
