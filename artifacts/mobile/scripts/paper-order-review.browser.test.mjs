@@ -640,6 +640,32 @@ test("editing a pending order keeps its saved details and review identity", asyn
   }
 });
 
+test("regular account can review an order that adds to a holding above 40%", async () => {
+  const fixture = await startBrowser(await buildFixture());
+  const { browser } = fixture;
+  try {
+    await click(browser, "scenario-concentrated-buy");
+    await click(browser, "paper-order-type-limit");
+    await click(browser, "paper-order-quick-shares-10");
+    assert.notEqual(
+      await browser.evaluate(`document.querySelector(${JSON.stringify(selector("paper-order-review-button"))})?.getAttribute("aria-disabled")`),
+      "true",
+      "available buying power should allow the regular-account order despite its concentration",
+    );
+    await click(browser, "paper-order-review-button");
+    await waitFor(browser, `!!document.querySelector(${JSON.stringify(selector("paper-order-review"))})`,
+      "The concentrated regular-account order should reach review.");
+    await click(browser, "paper-order-submit");
+    await waitFor(browser, "window.__orderFills.length === 1",
+      "The reviewed order should submit.");
+    assert.deepEqual(await browser.evaluate(
+      "(({ side, orderType, shares }) => ({ side, orderType, shares }))(window.__orderFills[0])",
+    ), { side: "buy", orderType: "limit", shares: 10 });
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("editing a pending market order keeps its quantity and order identity", async () => {
   const fixture = await startBrowser(await buildFixture());
   const { browser } = fixture;

@@ -429,6 +429,70 @@ test('checkRisk — Tiger, Borg, and Fireball may put 100% into one position', (
   }
 });
 
+test('regular account can place and fill a pending addition above 40% while preserving buying-power checks', () => {
+  const account = mkAccount({ id: 'tiger', cash: 10_000 });
+  const existingPosition = mkPosition({
+    id: 'existing-aapl',
+    accountId: account.id,
+    symbol: 'AAPL',
+    shares: 80,
+    avgCost: 100,
+  });
+  const pendingOrder = mkOrder({
+    id: 'pending-aapl-addition',
+    accountId: account.id,
+    symbol: 'AAPL',
+    side: 'buy',
+    orderType: 'limit',
+    shares: 10,
+    limitPrice: 100,
+  });
+  const riskArgs = {
+    side: 'buy' as const,
+    shares: pendingOrder.shares,
+    orderType: pendingOrder.orderType,
+    limitPrice: pendingOrder.limitPrice,
+    symbol: pendingOrder.symbol,
+    currentPrice: 100,
+    account,
+    accountPositions: [existingPosition],
+    quotes: { AAPL: { price: 100 } },
+  };
+
+  assert.equal(checkRisk(riskArgs), null, 'a regular-account addition above 40% should be placeable');
+  const filled = fillOrder({
+    order: pendingOrder,
+    fillPrice: 100,
+    filledAt: '2026-12-05T15:00:00.000Z',
+    account,
+    positions: [existingPosition],
+    lots: [],
+    uid,
+  });
+  assert.equal(filled.ok, true, 'the pending addition should fill');
+  if (!filled.ok) throw new Error('The pending addition did not fill.');
+  assert.equal(filled.updatedPositions[0]?.shares, 90);
+  assert.equal(filled.updatedAccount.cash, 9_000);
+  assert.ok(9_000 / (9_000 + 9_000) > MAX_EVENT_POSITION_FRACTION);
+
+  const insufficientCashAccount = { ...account, cash: 999 };
+  assert.match(checkRisk({ ...riskArgs, account: insufficientCashAccount }) ?? '', /Insufficient buying power/);
+  const insufficientFill = fillOrder({
+    order: pendingOrder,
+    fillPrice: 100,
+    filledAt: '2026-12-05T15:00:00.000Z',
+    account: insufficientCashAccount,
+    positions: [existingPosition],
+    lots: [],
+    uid,
+  });
+  if (!insufficientFill.ok) {
+    assert.match(insufficientFill.reason, /Insufficient buying power/);
+  } else {
+    assert.fail('A fill must fail when settled cash is insufficient.');
+  }
+});
+
 test('checkRisk — event accounts retain their 40% position cap', () => {
   const account = mkAccount({ id: 'paper-event:test', cash: 100_000 });
   const result = checkRisk({

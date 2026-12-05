@@ -13,6 +13,7 @@ type Scenario = {
   market?: boolean;
   penny?: boolean;
   assetType?: 'stock' | 'etf';
+  concentrated?: boolean;
 };
 
 const accounts: Record<Scenario['accountId'], PaperAccount> = {
@@ -62,6 +63,17 @@ const positions: PaperPosition[] = [
     shares: 88, avgCost: 110, openedAt: '2025-01-01', dividendYield: 0, sector: '', positionType: 'short',
   },
 ];
+const concentratedPosition: PaperPosition = {
+  id: 'alpha-concentrated',
+  accountId: 'alpha',
+  symbol: 'ACME',
+  companyName: 'Acme Corp',
+  shares: 80,
+  avgCost: 100,
+  openedAt: '2025-01-01',
+  dividendYield: 0,
+  sector: '',
+};
 
 declare global {
   interface Window {
@@ -95,7 +107,7 @@ export default function Entry() {
       };
   const account = accounts[scenario.accountId];
   const scenarioPositions = scenario.side === 'buy'
-    ? []
+    ? scenario.concentrated ? [concentratedPosition] : []
     : scenario.side === 'sell'
       ? positions.filter((position) => position.positionType !== 'short')
     : scenario.side === 'short'
@@ -149,6 +161,7 @@ export default function Entry() {
         <button data-testid="scenario-sell" onClick={() => selectScenario('sell', 'alpha')}>Sell</button>
         <button data-testid="scenario-short" onClick={() => selectScenario('short', 'beta')}>Short</button>
         <button data-testid="scenario-cover" onClick={() => selectScenario('cover', 'beta')}>Cover</button>
+        <button data-testid="scenario-concentrated-buy" onClick={() => setScenario({ side: 'buy', accountId: 'alpha', concentrated: true })}>Buy above 40%</button>
         <button data-testid="scenario-penny-stock" onClick={() => selectPennyScenario('stock', 19.5)}>Penny stock</button>
         <button data-testid="scenario-penny-etf" onClick={() => selectPennyScenario('etf', 19.5)}>Penny ETF</button>
         <button data-testid="scenario-penny-at-limit" onClick={() => selectPennyScenario('stock', 20)}>Penny at limit</button>
