@@ -59,9 +59,12 @@ test("strategy selector keeps MOON 1 separate from AFTERBURNER data and controls
   assert.match(strategyView, /<AfterburnerStrategyChart/);
   assert.match(strategyView, /<AfterburnerSignalHistory/);
   assert.match(strategyView, /afterburner1-notification-preferences/);
-  assert.match(strategyView, /<MoonStrategyPlaceholder colors=\{colors\} \/>/);
-  assert.match(screen, /testID="moon1-strategy-setup-pending"/);
-  assert.match(screen, /No recommendation is shown, and AFTERBURNER 1 data will not be used here/);
+  assert.match(strategyView, /<Moon1StrategyDashboard/);
+  assert.match(strategyView, /dashboard=\{moon1Dashboard\}/);
+  assert.match(strategyView, /onRefresh=\{\(\) => \{ void refreshMoon1Dashboard\(\); \}\}/);
+  assert.match(screen, /await getMoon1StrategyDashboard/);
+  assert.match(screen, /await updateMoon1NotificationPreferences/);
+  assert.match(screen, /setMoon1Dashboard\(null\)/);
 });
 
 test("unlock timing uses one opaque request ID without logging PIN or device identifiers", () => {

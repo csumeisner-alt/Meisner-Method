@@ -1328,26 +1328,6 @@ function StrategySelector({
   );
 }
 
-function MoonStrategyPlaceholder({ colors }: { colors: ReturnType<typeof useColors> }) {
-  return (
-    <View
-      testID="moon1-strategy-setup-pending"
-      accessibilityLiveRegion="polite"
-      style={[styles.moonPlaceholder, { backgroundColor: colors.card, borderColor: colors.border }]}
-    >
-      <View style={[styles.moonIcon, { backgroundColor: colors.primary + '18' }]}>
-        <Feather name="moon" size={20} color={colors.primary} />
-      </View>
-      <Text style={[styles.cardTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>
-        MOON 1 setup pending
-      </Text>
-      <Text style={[styles.body, { color: colors.mutedForeground }]}>
-        Its strategy rules, signals, chart, and notifications have not been configured yet. No recommendation is shown, and AFTERBURNER 1 data will not be used here.
-      </Text>
-    </View>
-  );
-}
-
 function StrategyRules({ colors }: { colors: ReturnType<typeof useColors> }) {
   const [expanded, setExpanded] = useState(false);
   const rules = [
@@ -1492,7 +1472,5 @@ const styles = StyleSheet.create({
   selectorSubtitle: { fontSize: 10, lineHeight: 14 },
   strategyOptions: { width: '100%', borderWidth: 1, borderRadius: 14, paddingHorizontal: 9, paddingVertical: 5 },
   strategyOption: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 9, borderBottomWidth: StyleSheet.hairlineWidth },
-  moonPlaceholder: { width: '100%', maxWidth: 720, minHeight: 220, borderWidth: 1, borderRadius: 20, padding: 22, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  moonIcon: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   strategyMeta: { fontSize: 11, lineHeight: 16 },
 });

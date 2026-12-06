@@ -176,11 +176,11 @@ export async function runMoon1StrategyCycle(
     }
 
     const tradeRows = result.trades.map((trade) => ({
-      confirmationSession: trade.signal.confirmationSession,
-      executionSession: trade.signal.executionSession,
-      executionAt: trade.signal.executionAt,
-      executionPrice: trade.executionPrice,
-      modelValueAfterExecution: trade.portfolioValueAfterExecution,
+      confirmation_session: trade.signal.confirmationSession,
+      execution_session: trade.signal.executionSession,
+      execution_at: trade.signal.executionAt,
+      execution_price: trade.executionPrice,
+      model_value_after_execution: trade.portfolioValueAfterExecution,
     }));
     if (tradeRows.length > 0) {
       await client.query(

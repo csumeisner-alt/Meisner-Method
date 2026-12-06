@@ -237,6 +237,7 @@ export function Moon1StrategyDashboard({
   const geoRef = useRef(geometry); geoRef.current = geometry;
   const pointsRef = useRef(visiblePoints); pointsRef.current = visiblePoints;
   const origin = useRef({ x: 0 });
+  const touchStartX = useRef(0);
   const viewRef = useRef<View>(null);
   const localX = (e: GestureResponderEvent) => {
     const target = e.currentTarget as unknown as { getBoundingClientRect?: () => { left: number } };
@@ -278,9 +279,10 @@ export function Moon1StrategyDashboard({
     : null;
   const strategy = dashboard?.strategy;
   const sourceFresh = dashboard?.historyStatus === "fresh" && strategy?.dataStatus === "available";
-  const isFresh = !loading && dashboard?.strategyFreshness === "current" && sourceFresh && strategy?.currentPosition != null;
+  const isFresh = !loading && !error && dashboard?.strategyFreshness === "current" && sourceFresh && strategy?.currentPosition != null;
   const freshness = dashboard?.strategyFreshness;
   const statusText = loading ? "CHECKING SOURCE"
+    : error ? "CHECK FAILED"
     : freshness === "initializing" ? "INITIALIZING"
       : freshness === "catching_up" ? "CATCHING UP"
         : freshness === "stale" || dashboard?.historyStatus === "stale" ? "STALE SOURCE DATA"
@@ -292,6 +294,8 @@ export function Moon1StrategyDashboard({
         : colors.destructive;
   const sourceMessage = loading
     ? "Checking validated market data. Any displayed position is last known, not current."
+    : error
+      ? "The latest data check failed. Any displayed records are last known and are not a verified current recommendation."
     : freshness === "initializing"
       ? "Strategy history is initializing. The saved position is last known and is not current."
       : freshness === "catching_up"
@@ -301,7 +305,8 @@ export function Moon1StrategyDashboard({
           : dashboard
             ? "Source data or strategy status is unavailable. The saved position below is last known, not current."
             : "Waiting for the protected dashboard payload.";
-  const lastKnown = strategy?.currentPosition ?? (history.slice().sort((a, b) => b.confirmationSession.localeCompare(a.confirmationSession) || b.signalId - a.signalId)[0]?.newPosition ?? null);
+  const lastKnown = strategy?.currentPosition ?? null;
+  const recommendation = strategy?.pendingSignal?.newPosition ?? lastKnown;
 
   return <View testID="moon1-strategy-dashboard" style={[s.root, { width: plotWidth + 36 }]}>
     <View style={[s.identity, { borderColor: colors.border, backgroundColor: colors.card }]}>
@@ -321,9 +326,9 @@ export function Moon1StrategyDashboard({
         <Feather name={freshness === "stale" || dashboard?.historyStatus === "stale" ? "alert-triangle" : "alert-circle"} size={15} color={statusColor} />
         <Text style={[s.warningText, { color: colors.foreground }]}>{sourceMessage}</Text>
       </View>}
-      <Text style={[s.positionLabel, { color: colors.mutedForeground }]}>{isFresh ? "CURRENT RECOMMENDED POSITION" : "LAST KNOWN POSITION"}</Text>
-      <Text testID="moon1-position" style={[s.position, { color: lastKnown === "SPXL" ? colors.buyColor : colors.primary }]}>
-        {lastKnown ? `100% ${lastKnown}` : "Unavailable"}
+      <Text style={[s.positionLabel, { color: colors.mutedForeground }]}>{isFresh ? strategy?.pendingSignal ? "NEXT-OPEN RECOMMENDATION" : "CURRENT RECOMMENDED POSITION" : "LAST KNOWN POSITION"}</Text>
+      <Text testID="moon1-position" style={[s.position, { color: (isFresh ? recommendation : lastKnown) === "SPXL" ? colors.buyColor : colors.primary }]}>
+        {(isFresh ? recommendation : lastKnown) ? `100% ${isFresh ? recommendation : lastKnown}` : "Unavailable"}
       </Text>
       <Text style={[s.smallText, { color: colors.mutedForeground }]}>
         {isFresh ? "Shared strategy recommendation · not anyone’s holdings" : "Last saved recommendation only · not a current signal"}
@@ -331,7 +336,7 @@ export function Moon1StrategyDashboard({
       {strategy?.pendingSignal && <View style={[s.pendingBox, { borderColor: colors.border }]}>
         <Feather name="clock" size={14} color={colors.gold} />
         <Text style={[s.smallText, { color: colors.foreground, flex: 1 }]}>
-          Saved pending {strategy.pendingSignal.type}: confirmation {dateLabel(strategy.pendingSignal.confirmationSession)}, next session {dateLabel(strategy.pendingSignal.executionSession)}. It is not a completed signal.
+          Confirmed {strategy.pendingSignal.type} on {dateLabel(strategy.pendingSignal.confirmationSession)}. Target: 100% {strategy.pendingSignal.newPosition} at the {dateLabel(strategy.pendingSignal.executionSession)} regular open. The replay still holds 100% {strategy.currentPosition} through its last completed close; no next-open fill is recorded yet.
         </Text>
       </View>}
       {!!error && <Text testID="moon1-error" style={[s.errorText, { color: colors.destructive }]}>{error}</Text>}
@@ -359,10 +364,10 @@ export function Moon1StrategyDashboard({
           <View ref={viewRef} onLayout={() => viewRef.current?.measure?.((_x, _y, _w, _h, px) => { origin.current.x = px; })}
             {...pan.panHandlers} testID="moon1-chart-plot" accessible accessibilityRole="adjustable"
             accessibilityLabel={`VOO daily close and saved SMA100 from ${dateLabel(visiblePoints[0]?.sessionDate)} to ${dateLabel(visiblePoints.at(-1)?.sessionDate)}. Tap or drag to inspect.`}
-            onTouchStart={e => { origin.current.x = localX(e); }}
+            onTouchStart={e => { touchStartX.current = localX(e); }}
             onTouchEnd={e => {
               const x = localX(e);
-              if (Math.abs(x - origin.current.x) >= 7) return;
+              if (Math.abs(x - touchStartX.current) >= 7) return;
               const y = e.nativeEvent.locationY ?? 0;
               const cluster = visibleClusters.find(item => item.positions.some(marker => Math.hypot(marker.x - x, marker.y - y) < 16));
               if (cluster) setSelection({ kind: "signals", signals: cluster.signals });

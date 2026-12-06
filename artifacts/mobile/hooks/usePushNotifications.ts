@@ -136,6 +136,14 @@ export function usePushNotifications() {
             vibrationPattern: [0, 250, 150, 250],
             lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
           });
+          await Notifications.setNotificationChannelAsync('moon1-alerts', {
+            name: 'MOON 1',
+            description: 'Independent MOON 1 position recommendations and strategy data-health alerts.',
+            importance: Notifications.AndroidImportance.HIGH,
+            sound: 'default',
+            vibrationPattern: [0, 250, 150, 250],
+            lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+          });
         }
 
         const perm = await Notifications.getPermissionsAsync();

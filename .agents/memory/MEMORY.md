@@ -104,3 +104,4 @@
 - [Live Event Arena leaderboards](event-arena-live-leaderboards.md) — opted-in standings should refresh every two minutes and on manual refresh, for all visible participants.
 - [Operation Fast and Furious](operation-fast-and-furious.md) — official AFTERBURNER V5 rules, silent historical baseline, append-only ledger, and notification boundaries.
 - [Yahoo daily close lag](yahoo-daily-close-lag.md) — newest completed close can be NaN for hours; validate through prior session as STALE, never mark manual-init on transient errors.
+- [MOON 1 frozen strategy](moon1-frozen-strategy.md) — independent VOO/SPXL replay starts in VOO; recovery uses five close intervals and the prior two closing highs.

@@ -1,34 +1,45 @@
 import unittest
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
-from fetch_moon1_history import apply_split_adjustment
+import pandas as pd
+
+from fetch_moon1_history import read_symbol
+
+
+class CalendarFixture:
+    tz = ZoneInfo("America/New_York")
+
+    def is_session(self, date):
+        return date in ("2024-01-02", "2024-01-03")
 
 
 class Moon1HistoryProviderTests(unittest.TestCase):
-    def test_split_adjusts_pre_split_ohlc_but_keeps_post_split_prices(self):
-        rows = {
-            "2024-01-02": {"timestamp": 1, "open": 100.0, "high": 110.0, "low": 90.0, "close": 100.0},
-            "2024-01-03": {"timestamp": 2, "open": 50.0, "high": 55.0, "low": 45.0, "close": 50.0},
-        }
-        adjusted = apply_split_adjustment(rows, {"2024-01-03": 2.0})
+    def test_keeps_yahoo_split_adjusted_prices_without_adjusting_twice(self):
+        history = pd.DataFrame(
+            {
+                "Open": [50.0, 51.0],
+                "High": [52.0, 53.0],
+                "Low": [49.0, 50.0],
+                "Close": [51.0, 52.0],
+                "Stock Splits": [0.0, 2.0],
+            },
+            index=pd.DatetimeIndex(["2024-01-02", "2024-01-03"], tz="America/New_York"),
+        )
+        with patch("fetch_moon1_history.fetch_chart_history", return_value=history):
+            rows = read_symbol("SPXL", CalendarFixture(), pd.Timestamp("2024-01-03"))
+        self.assertEqual(rows["2024-01-02"]["close"], 51.0)
+        self.assertEqual(rows["2024-01-02"]["high"], 52.0)
+        self.assertEqual(rows["2024-01-03"]["close"], 52.0)
 
-        self.assertEqual(adjusted["2024-01-02"]["close"], 50.0)
-        self.assertEqual(adjusted["2024-01-02"]["high"], 55.0)
-        self.assertEqual(adjusted["2024-01-03"]["close"], 50.0)
-
-    def test_split_adjustments_compound_for_older_bars(self):
-        rows = {
-            "2020-01-01": {"timestamp": 1, "open": 400.0, "high": 440.0, "low": 360.0, "close": 400.0},
-            "2022-01-01": {"timestamp": 2, "open": 100.0, "high": 110.0, "low": 90.0, "close": 100.0},
-            "2024-01-01": {"timestamp": 3, "open": 50.0, "high": 55.0, "low": 45.0, "close": 50.0},
-        }
-        adjusted = apply_split_adjustment(rows, {
-            "2022-01-01": 2.0,
-            "2024-01-01": 2.0,
-        })
-
-        self.assertEqual(adjusted["2020-01-01"]["close"], 100.0)
-        self.assertEqual(adjusted["2022-01-01"]["close"], 50.0)
-        self.assertEqual(adjusted["2024-01-01"]["close"], 50.0)
+    def test_rejects_a_missing_completed_close_instead_of_using_intraday_data(self):
+        history = pd.DataFrame(
+            {"Open": [50.0], "High": [52.0], "Low": [49.0], "Close": [float("nan")]},
+            index=pd.DatetimeIndex(["2024-01-03"], tz="America/New_York"),
+        )
+        with patch("fetch_moon1_history.fetch_chart_history", return_value=history):
+            with self.assertRaisesRegex(ValueError, "latest completed daily candle is incomplete"):
+                read_symbol("VOO", CalendarFixture(), pd.Timestamp("2024-01-03"))
 
 
 if __name__ == "__main__":

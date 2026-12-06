@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const screen = readFileSync(new URL("../components/Moon1StrategyDashboard.tsx", import.meta.url), "utf8");
+const parent = readFileSync(new URL("../app/operation-fast-and-furious.tsx", import.meta.url), "utf8");
+const push = readFileSync(new URL("../hooks/usePushNotifications.ts", import.meta.url), "utf8");
+
+test("MOON 1 consumes its own protected dashboard and notification preferences", () => {
+  assert.match(parent, /await getMoon1StrategyDashboard\(/);
+  assert.match(parent, /await updateMoon1NotificationPreferences\(/);
+  assert.match(parent, /dashboard=\{moon1Dashboard\}/);
+  assert.doesNotMatch(screen, /AfterburnerSignalHistory|AfterburnerStrategyChart|afterburner1-/);
+  assert.match(push, /setNotificationChannelAsync\('moon1-alerts'/);
+});
+
+test("MOON 1 ranges only filter display data and retain full history", () => {
+  assert.match(screen, /useState<ChartRange>\("1Y"\)/);
+  assert.match(screen, /\["1Y", "3Y", "5Y", "ALL"\]/);
+  assert.match(screen, /range === "ALL"/);
+  assert.match(screen, /FULL HISTORY/);
+  assert.match(screen, /points\.filter/);
+  assert.doesNotMatch(screen, /calculateSma|replayMoon1|generateSignal/);
+  assert.match(screen, /const sma100|p\.sma100/);
+});
+
+test("MOON 1 marker clusters keep saved coordinates and individual ledger access", () => {
+  assert.match(screen, /for \(const signal of history\)/);
+  assert.match(screen, /pointByDate\.get\(signal\.confirmationSession\)/);
+  assert.match(screen, /geometry\.xFor\(point\.sessionDate\)/);
+  assert.match(screen, /geometry\.yFor\(point\.vooClose\)/);
+  assert.match(screen, /Math\.abs\(g\.x - marker\.x\) < 13/);
+  assert.match(screen, /signals: cluster\.signals\.filter/);
+  assert.match(screen, /selection\.signals\.map\(signal => <SignalCard/);
+  for (const key of ["close", "sma", "buy", "sell"]) {
+    assert.match(screen, new RegExp(`testID="moon1-chart-toggle-${key}"`));
+  }
+});
+
+test("MOON 1 crosshair reads original daily values and positions only after execution", () => {
+  assert.match(screen, /PanResponder\.create/);
+  assert.match(screen, /selectedPoint\.vooClose/);
+  assert.match(screen, /selectedPoint\.sma100/);
+  assert.match(screen, /sig\.executionSession <= selectedPoint\.sessionDate/);
+  assert.match(screen, /sig\.confirmationSession === selectedPoint\.sessionDate/);
+  assert.match(screen, /No saved signal on this session/);
+  assert.match(screen, /touchStartX\.current = localX\(e\)/);
+});
+
+test("MOON 1 never treats stale or uninitialized state as a current recommendation", () => {
+  assert.match(screen, /dashboard\?\.strategyFreshness === "current"/);
+  assert.match(screen, /dashboard\?\.historyStatus === "fresh"/);
+  assert.match(screen, /!loading && !error/);
+  assert.match(screen, /strategy\?\.currentPosition \?\? null/);
+  assert.match(screen, /LAST KNOWN POSITION/);
+  assert.match(screen, /NEXT-OPEN RECOMMENDATION/);
+  assert.match(screen, /no next-open fill is recorded yet/);
+  assert.match(screen, /moon1-chart-unavailable/);
+});

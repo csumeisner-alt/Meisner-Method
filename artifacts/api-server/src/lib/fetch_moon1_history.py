@@ -89,20 +89,12 @@ def read_symbol(symbol, calendar, latest_session):
         raise ValueError(f"Yahoo returned no {symbol} daily history")
     latest_date = latest_session.date().isoformat()
     rows = {}
-    splits = {}
     for timestamp, row in history.iterrows():
         date = session_date(timestamp, calendar)
         if date > latest_date:
             continue
         if not calendar.is_session(date):
             raise ValueError(f"Yahoo returned a {symbol} candle outside an XNYS session: {date}")
-        split = row.get("Stock Splits")
-        try:
-            split_value = float(split)
-        except (TypeError, ValueError):
-            split_value = 0
-        if math.isfinite(split_value) and split_value > 0 and split_value != 1:
-            splits[date] = split_value
         values = {}
         for field in ("Open", "High", "Low", "Close"):
             try:
@@ -120,24 +112,10 @@ def read_symbol(symbol, calendar, latest_session):
 
     if latest_date not in rows:
         raise ValueError(f"{symbol} completed daily close is unavailable for {latest_date}")
-    return rows, splits
-
-
-def apply_split_adjustment(rows, splits):
-    """Express all historical OHLC prices in the latest share denomination."""
-    dates = sorted(rows)
-    future_split_factor = 1.0
-    adjusted = {}
-    for date in reversed(dates):
-        row = rows[date]
-        adjusted[date] = {
-            "timestamp": row["timestamp"],
-            **{field: row[field] / future_split_factor for field in ("open", "high", "low", "close")},
-        }
-        split = splits.get(date)
-        if split:
-            future_split_factor *= split
-    return adjusted
+    # Yahoo's OHLC history already reflects splits even with auto_adjust=False.
+    # That flag avoids dividend adjustment; dividing by split events again
+    # would manufacture historical returns and recovery signals.
+    return rows
 
 
 def fetch_history(now=None):
@@ -169,7 +147,7 @@ def fetch_history(now=None):
         }
         raw = {symbol: futures[symbol].result() for symbol in SYMBOLS}
 
-    common_start = max(min(raw[symbol][0]) for symbol in SYMBOLS)
+    common_start = max(min(raw[symbol]) for symbol in SYMBOLS)
     expected_sessions = [
         session.date().isoformat()
         for session in calendar.sessions_in_range(common_start, latest_date)
@@ -177,12 +155,8 @@ def fetch_history(now=None):
     if not expected_sessions or expected_sessions[-1] != latest_date:
         raise ValueError("The XNYS calendar did not return the latest completed session")
 
-    adjusted = {
-        symbol: apply_split_adjustment(*raw[symbol])
-        for symbol in SYMBOLS
-    }
     for symbol in SYMBOLS:
-        missing = [date for date in expected_sessions if date not in raw[symbol][0]]
+        missing = [date for date in expected_sessions if date not in raw[symbol]]
         if missing:
             raise ValueError(f"{symbol} history has missing XNYS sessions: {', '.join(missing[:3])}")
 
@@ -194,7 +168,7 @@ def fetch_history(now=None):
                 symbol,
                 calendar,
                 latest_session,
-                raw[symbol][0][latest_date]["close"],
+                raw[symbol][latest_date]["close"],
                 datetime.now(timezone.utc),
             )
             for symbol in SYMBOLS
@@ -205,7 +179,7 @@ def fetch_history(now=None):
     for symbol in SYMBOLS:
         candles[symbol] = []
         for date in expected_sessions:
-            row = adjusted[symbol][date]
+            row = raw[symbol][date]
             session = calendar.date_to_session(date, direction="none")
             next_session = calendar.next_session(session)
             next_open = calendar.session_open(next_session).to_pydatetime()
