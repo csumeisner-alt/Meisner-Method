@@ -1,0 +1,135 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  date,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  serial,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+
+export const moon1StrategyStateTable = pgTable("moon1_strategy_state", {
+  strategyId: text("strategy_id").primaryKey().default("MOON_1"),
+  startingPosition: text("starting_position").notNull().default("VOO"),
+  currentPosition: text("current_position").notNull().default("VOO"),
+  dataStatus: text("data_status").notNull().default("unavailable"),
+  lastProcessedSession: date("last_processed_session", { mode: "string" }),
+  latestCompletedSession: date("latest_completed_session", { mode: "string" }),
+  pendingSignal: jsonb("pending_signal").$type<Record<string, unknown> | null>(),
+  modelValue: doublePrecision("model_value"),
+  totalReturnPercent: doublePrecision("total_return_percent"),
+  maximumDrawdownPercent: doublePrecision("maximum_drawdown_percent"),
+  lastError: text("last_error"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  check("moon1_strategy_state_starting_position_check", sql`${table.startingPosition} = 'VOO'`),
+  check("moon1_strategy_state_current_position_check", sql`${table.currentPosition} IN ('VOO', 'SPXL')`),
+  check("moon1_strategy_state_data_status_check", sql`${table.dataStatus} IN ('available', 'unavailable')`),
+  check("moon1_strategy_state_model_value_check", sql`${table.modelValue} IS NULL OR ${table.modelValue} > 0`),
+]);
+
+export const moon1SignalHistoryTable = pgTable("moon1_signal_history", {
+  signalId: serial("signal_id").primaryKey(),
+  strategyId: text("strategy_id").notNull().default("MOON_1"),
+  signalType: text("signal_type").notNull(),
+  reason: text("reason").notNull(),
+  previousPosition: text("previous_position").notNull(),
+  newPosition: text("new_position").notNull(),
+  firstQualifyingSession: date("first_qualifying_session", { mode: "string" }),
+  confirmationSession: date("confirmation_session", { mode: "string" }).notNull(),
+  confirmationVooClose: doublePrecision("confirmation_voo_close").notNull(),
+  sma100: doublePrecision("sma100"),
+  confirmationSpxlClose: doublePrecision("confirmation_spxl_close").notNull(),
+  recoveryDeclineSession: date("recovery_decline_session", { mode: "string" }),
+  executionSession: date("execution_session", { mode: "string" }).notNull(),
+  executionAt: timestamp("execution_at", { withTimezone: true }).notNull(),
+  executionPrice: doublePrecision("execution_price"),
+  source: text("source").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("moon1_signal_history_dedupe_idx").on(table.strategyId, table.confirmationSession),
+  index("moon1_signal_history_recent_idx").on(table.strategyId, table.confirmationSession.desc(), table.signalId.desc()),
+  check("moon1_signal_type_check", sql`${table.signalType} IN ('BUY', 'SELL')`),
+  check("moon1_signal_reason_check", sql`${table.reason} IN ('sma100', 'recovery_override')`),
+  check("moon1_signal_previous_position_check", sql`${table.previousPosition} IN ('VOO', 'SPXL')`),
+  check("moon1_signal_new_position_check", sql`${table.newPosition} IN ('VOO', 'SPXL')`),
+  check("moon1_signal_source_check", sql`${table.source} IN ('historical_replay', 'live_worker')`),
+  check("moon1_signal_prices_check", sql`${table.confirmationVooClose} > 0 AND ${table.confirmationSpxlClose} > 0 AND (${table.sma100} IS NULL OR ${table.sma100} > 0) AND (${table.executionPrice} IS NULL OR ${table.executionPrice} > 0)`),
+  check("moon1_signal_position_transition_check", sql`(${table.signalType} = 'BUY' AND ${table.previousPosition} = 'VOO' AND ${table.newPosition} = 'SPXL') OR (${table.signalType} = 'SELL' AND ${table.previousPosition} = 'SPXL' AND ${table.newPosition} = 'VOO')`),
+  check("moon1_signal_reason_fields_check", sql`(${table.reason} = 'sma100' AND ${table.firstQualifyingSession} IS NOT NULL AND ${table.recoveryDeclineSession} IS NULL AND ${table.sma100} IS NOT NULL) OR (${table.reason} = 'recovery_override' AND ${table.firstQualifyingSession} IS NULL AND ${table.recoveryDeclineSession} IS NOT NULL)`),
+  check("moon1_signal_date_order_check", sql`${table.confirmationSession} < ${table.executionSession} AND (${table.firstQualifyingSession} IS NULL OR ${table.firstQualifyingSession} < ${table.confirmationSession}) AND (${table.recoveryDeclineSession} IS NULL OR ${table.recoveryDeclineSession} < ${table.confirmationSession})`),
+]);
+
+export const moon1TradeHistoryTable = pgTable("moon1_trade_history", {
+  tradeId: serial("trade_id").primaryKey(),
+  signalId: integer("signal_id").notNull().references(() => moon1SignalHistoryTable.signalId),
+  executionSession: date("execution_session", { mode: "string" }).notNull(),
+  executionAt: timestamp("execution_at", { withTimezone: true }).notNull(),
+  executionPrice: doublePrecision("execution_price").notNull(),
+  modelValueAfterExecution: doublePrecision("model_value_after_execution").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("moon1_trade_signal_dedupe_idx").on(table.signalId),
+  index("moon1_trade_history_recent_idx").on(table.executionSession.desc(), table.tradeId.desc()),
+  check("moon1_trade_prices_check", sql`${table.executionPrice} > 0 AND ${table.modelValueAfterExecution} > 0`),
+]);
+
+export const moon1NotificationPreferencesTable = pgTable("moon1_notification_preferences", {
+  installationId: text("installation_id").primaryKey(),
+  signalsEnabled: boolean("signals_enabled").notNull().default(false),
+  healthEnabled: boolean("health_enabled").notNull().default(false),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const moon1NotificationHealthTable = pgTable("moon1_notification_health", {
+  incidentType: text("incident_type").primaryKey(),
+  incidentId: text("incident_id"),
+  active: boolean("active").notNull().default(false),
+  summary: text("summary"),
+  openedAt: timestamp("opened_at", { withTimezone: true }),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  check("moon1_notification_health_type_check", sql`${table.incidentType} IN ('stale_data', 'market_data_unavailable', 'evaluation_failure', 'worker_unavailable')`),
+]);
+
+export const moon1NotificationOutboxTable = pgTable("moon1_notification_outbox", {
+  notificationId: text("notification_id").primaryKey(),
+  installationId: text("installation_id").notNull(),
+  category: text("category").notNull(),
+  eventType: text("event_type").notNull(),
+  signalId: integer("signal_id").references(() => moon1SignalHistoryTable.signalId),
+  incidentId: text("incident_id"),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  source: text("source").notNull(),
+  status: text("status").notNull().default("pending"),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+  claimToken: text("claim_token"),
+  claimedAt: timestamp("claimed_at", { withTimezone: true }),
+  deliveryStartedAt: timestamp("delivery_started_at", { withTimezone: true }),
+  attemptedPushToken: text("attempted_push_token"),
+  expoTicketId: text("expo_ticket_id"),
+  nextReceiptCheckAt: timestamp("next_receipt_check_at", { withTimezone: true }),
+  lastError: text("last_error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+}, (table) => [
+  uniqueIndex("moon1_notification_signal_installation_idx").on(table.signalId, table.installationId).where(sql`${table.signalId} IS NOT NULL`),
+  uniqueIndex("moon1_notification_incident_installation_idx").on(table.incidentId, table.installationId).where(sql`${table.incidentId} IS NOT NULL`),
+  index("moon1_notification_pending_idx").on(table.status, table.nextAttemptAt),
+  index("moon1_notification_receipts_idx").on(table.status, table.nextReceiptCheckAt),
+  check("moon1_notification_category_check", sql`${table.category} IN ('signal', 'health')`),
+  check("moon1_notification_event_check", sql`${table.eventType} IN ('BUY', 'SELL', 'stale_data', 'market_data_unavailable', 'evaluation_failure', 'worker_unavailable')`),
+  check("moon1_notification_source_check", sql`(${table.category} = 'signal' AND ${table.source} = 'live_worker' AND ${table.signalId} IS NOT NULL AND ${table.incidentId} IS NULL AND ${table.eventType} IN ('BUY', 'SELL')) OR (${table.category} = 'health' AND ${table.source} = 'health_monitor' AND ${table.signalId} IS NULL AND ${table.incidentId} IS NOT NULL AND ${table.eventType} IN ('stale_data', 'market_data_unavailable', 'evaluation_failure', 'worker_unavailable'))`),
+  check("moon1_notification_status_check", sql`${table.status} IN ('pending', 'sending', 'accepted', 'delivered', 'failed', 'uncertain', 'suppressed')`),
+]);

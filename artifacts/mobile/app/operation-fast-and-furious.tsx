@@ -16,7 +16,10 @@ import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   getOperationFastAndFuriousDashboard,
+  getMoon1StrategyDashboard,
+  updateMoon1NotificationPreferences,
   useInitializeAfterburnerV5ManualPosition,
+  type Moon1Dashboard,
   type AfterburnerNotificationDeliveryStatusItem,
   type AfterburnerNotificationDeliveryStatusResponse,
   type AfterburnerDailyChartPoint,
@@ -33,6 +36,7 @@ import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useApi } from '@/hooks/useApi';
 
 import { AfterburnerSignalHistory } from '@/components/AfterburnerSignalHistory';
+import { Moon1StrategyDashboard } from '@/components/Moon1StrategyDashboard';
 
 const REFRESH_INTERVAL_MS = 2 * 60_000;
 const CHECKING_REFRESH_INTERVAL_MS = 15_000;
@@ -53,7 +57,7 @@ type StrategyId = 'afterburner1' | 'moon1';
 
 const STRATEGIES: { id: StrategyId; label: string; subtitle: string }[] = [
   { id: 'afterburner1', label: 'AFTERBURNER 1', subtitle: 'V5 · VOO 100-day trend strategy' },
-  { id: 'moon1', label: 'MOON 1', subtitle: 'Strategy setup pending' },
+  { id: 'moon1', label: 'MOON 1', subtitle: 'VOO trend + SPXL recovery strategy' },
 ];
 
 function formatPrice(price: number | null) {
@@ -125,6 +129,11 @@ export default function OperationFastAndFuriousScreen() {
   const [chartStatus, setChartStatus] = useState<OperationFastAndFuriousDashboard['chartStatus']>('unavailable');
   const [chartPoints, setChartPoints] = useState<AfterburnerDailyChartPoint[]>([]);
   const [signalHistory, setSignalHistory] = useState<AfterburnerSignalHistoryEntry[]>([]);
+  const [moon1Dashboard, setMoon1Dashboard] = useState<Moon1Dashboard | null>(null);
+  const [moon1Loading, setMoon1Loading] = useState(false);
+  const [moon1Error, setMoon1Error] = useState('');
+  const [moon1NotificationSaving, setMoon1NotificationSaving] = useState(false);
+  const [moon1NotificationError, setMoon1NotificationError] = useState('');
   const [notificationPreferences, setNotificationPreferences] = useState({
     signalsEnabled: false,
     healthEnabled: false,
@@ -136,6 +145,7 @@ export default function OperationFastAndFuriousScreen() {
   const [deliveryStatusState, setDeliveryStatusState] = useState<'idle' | 'loading' | 'available' | 'unavailable'>('idle');
   const [deliveryStatusHasMore, setDeliveryStatusHasMore] = useState(false);
   const deliveryStatusBusyRef = useRef(false);
+  const moon1RefreshBusyRef = useRef(false);
   const notificationMutationVersionRef = useRef(0);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -285,6 +295,83 @@ export default function OperationFastAndFuriousScreen() {
     }
   }, [apiFetch, authorized, installationId, refreshDeliveryStatus]);
 
+  const refreshMoon1Dashboard = useCallback(async () => {
+    if (moon1RefreshBusyRef.current || pin.length !== 4 || !installationId || !authorized) return;
+    moon1RefreshBusyRef.current = true;
+    setMoon1Loading(true);
+    setMoon1Error('');
+    try {
+      const dashboard = await getMoon1StrategyDashboard(
+        { pin },
+        { headers: { 'X-Operation-Client-Id': installationId } },
+      );
+      setMoon1Dashboard(dashboard);
+      lastRefreshAtRef.current = Date.now();
+    } catch (requestError) {
+      const status = typeof requestError === 'object' && requestError !== null && 'status' in requestError
+        ? Number((requestError as { status?: unknown }).status)
+        : null;
+      setMoon1Error(status === 401
+        ? 'Your access PIN has expired. Enter it again to view MOON 1.'
+        : status === 429
+          ? 'Too many PIN attempts. Please wait before trying again.'
+          : 'MOON 1 records are temporarily unavailable. No new recommendation is being shown.');
+      if (status === 401) {
+        setAuthorized(false);
+        setMoon1Dashboard(null);
+      }
+    } finally {
+      setMoon1Loading(false);
+      moon1RefreshBusyRef.current = false;
+    }
+  }, [authorized, installationId, pin]);
+
+  const updateMoon1NotificationPreference = useCallback(async (
+    preference: 'signalsEnabled' | 'healthEnabled',
+    enabled: boolean,
+  ) => {
+    if (moon1NotificationSaving || !authorized || !installationId || pin.length !== 4) return;
+    setMoon1NotificationError('');
+    setMoon1NotificationSaving(true);
+    try {
+      if (enabled) {
+        const token = await requestPermissionAndGetToken();
+        if (!token) {
+          setMoon1NotificationError(
+            pushPermissionStatus === 'denied'
+              ? 'Notifications are blocked. Open device settings to allow them.'
+              : pushRegistrationError || 'Notification permission or push registration is unavailable on this device.',
+          );
+          return;
+        }
+      }
+      const current = moon1Dashboard?.notificationPreferences ?? {
+        signalsEnabled: false,
+        healthEnabled: false,
+      };
+      const response = await updateMoon1NotificationPreferences(
+        { pin, ...current, [preference]: enabled },
+        { headers: { 'X-Operation-Client-Id': installationId } },
+      );
+      setMoon1Dashboard((previous) => previous
+        ? { ...previous, notificationPreferences: response.preferences }
+        : previous);
+    } catch {
+      setMoon1NotificationError('Could not confirm MOON 1 notification settings. Refresh before trying again.');
+    } finally {
+      setMoon1NotificationSaving(false);
+    }
+  }, [
+    authorized,
+    installationId,
+    moon1Dashboard?.notificationPreferences,
+    moon1NotificationSaving,
+    pin,
+    pushPermissionStatus,
+    pushRegistrationError,
+    requestPermissionAndGetToken,
+  ]);
+
   const updateNotificationPreference = useCallback(async (
     preference: 'signalsEnabled' | 'healthEnabled',
     enabled: boolean,
@@ -415,6 +502,9 @@ export default function OperationFastAndFuriousScreen() {
     setChartStatus('unavailable');
     setChartPoints([]);
     setSignalHistory([]);
+    setMoon1Dashboard(null);
+    setMoon1Error('');
+    setMoon1NotificationError('');
     setNotificationPreferences({ signalsEnabled: false, healthEnabled: false });
     setNotificationPreferencesStatus('unavailable');
     setNotificationError('');
@@ -434,23 +524,34 @@ export default function OperationFastAndFuriousScreen() {
 
   useEffect(() => {
     if (!focused || !authorized) return;
-    const refreshInterval = strategy?.freshnessStatus === 'checking'
-      ? CHECKING_REFRESH_INTERVAL_MS
-      : REFRESH_INTERVAL_MS;
+    const refreshInterval = selectedStrategy === 'moon1'
+      ? REFRESH_INTERVAL_MS
+      : strategy?.freshnessStatus === 'checking'
+        ? CHECKING_REFRESH_INTERVAL_MS
+        : REFRESH_INTERVAL_MS;
     const timer = setInterval(() => {
-      void refreshPrices(pin);
+      if (selectedStrategy === 'moon1') void refreshMoon1Dashboard();
+      else void refreshPrices(pin);
     }, refreshInterval);
     const subscription = AppState.addEventListener('change', (state) => {
       if (
         state === 'active'
         && Date.now() - lastRefreshAtRef.current >= refreshInterval
-      ) void refreshPrices(pin);
+      ) {
+        if (selectedStrategy === 'moon1') void refreshMoon1Dashboard();
+        else void refreshPrices(pin);
+      }
     });
     return () => {
       clearInterval(timer);
       subscription.remove();
     };
-  }, [authorized, focused, pin, refreshPrices, strategy?.freshnessStatus]);
+  }, [authorized, focused, pin, refreshMoon1Dashboard, refreshPrices, selectedStrategy, strategy?.freshnessStatus]);
+
+  useEffect(() => {
+    if (selectedStrategy !== 'moon1' || !focused || !authorized) return;
+    void refreshMoon1Dashboard();
+  }, [authorized, focused, refreshMoon1Dashboard, selectedStrategy]);
 
   const contentWidth = Math.min(window.width - 36, 720);
   const strategyIsCurrent = strategy?.status === 'ready'
@@ -1038,7 +1139,19 @@ export default function OperationFastAndFuriousScreen() {
             </View>
               </>
             ) : (
-              <MoonStrategyPlaceholder colors={colors} />
+              <Moon1StrategyDashboard
+                dashboard={moon1Dashboard}
+                width={contentWidth}
+                colors={colors}
+                loading={moon1Loading}
+                error={moon1Error || null}
+                notificationSaving={moon1NotificationSaving}
+                notificationError={moon1NotificationError}
+                onRefresh={() => { void refreshMoon1Dashboard(); }}
+                onSetNotificationPreference={(key, enabled) => {
+                  void updateMoon1NotificationPreference(key, enabled);
+                }}
+              />
             )}
           </>
         )}

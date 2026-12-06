@@ -8,6 +8,19 @@ import {
   type ServerMarketPriceCache,
 } from "../lib/marketPrice.ts";
 import { fetchRecordedAfterburnerHistory as fetchAfterburnerHistory } from "../lib/afterburnerRecordedHistoryProvider.ts";
+import { fetchMoon1History } from "../lib/moon1HistoryProvider.ts";
+import { buildMoon1PriceChart, InvalidMoon1HistoryError } from "../lib/moon1Strategy.ts";
+import {
+  readMoon1SignalHistory,
+  readMoon1StrategyState,
+  readMoon1TradeHistory,
+} from "../lib/moon1StrategyStore.ts";
+import {
+  readMoon1ActiveHealthIssue,
+  readMoon1NotificationDeliveryStatus,
+  readMoon1NotificationPreferences,
+  saveMoon1NotificationPreferences,
+} from "../lib/moon1NotificationStore.ts";
 import { logger } from "../lib/logger.ts";
 import {
   AFTERBURNER_SMA_PERIOD,
@@ -318,6 +331,148 @@ export function createOperationFastAndFuriousRouter(
       },
       notificationPreferencesStatus: preferenceResult.error ? "unavailable" : "available",
     });
+  });
+
+  router.post("/operation-fast-and-furious/moon-1/dashboard", async (req: any, res: any): Promise<void> => {
+    const requestTiming = startRequestTiming(req, res);
+    if (!await authorize(req, res, requestTiming.timings)) return;
+    const installationId = String(req.get("x-operation-client-id"));
+    let dashboardData: Awaited<ReturnType<typeof Promise.all>> | null = null;
+    try {
+      dashboardData = await Promise.all([
+        measureStage(requestTiming.timings, "moon1HistoryMs", () => fetchMoon1History()).then(
+          (history) => ({ history, error: null as unknown }),
+          (error: unknown) => ({ history: null, error }),
+        ),
+        measureStage(requestTiming.timings, "moon1StateMs", () => readMoon1StrategyState(strategyPool)),
+        measureStage(requestTiming.timings, "moon1SignalLedgerMs", () => readMoon1SignalHistory(strategyPool, 2_000)),
+        measureStage(requestTiming.timings, "moon1TradeLedgerMs", () => readMoon1TradeHistory(strategyPool, 2_000)),
+        measureStage(requestTiming.timings, "moon1PreferencesMs", () => readMoon1NotificationPreferences(strategyPool, installationId)),
+        measureStage(requestTiming.timings, "moon1HealthStatusMs", () => readMoon1ActiveHealthIssue(strategyPool)),
+        measureStage(requestTiming.timings, "moon1DeliveryStatusMs", () => readMoon1NotificationDeliveryStatus(strategyPool, installationId)),
+      ]);
+    } catch (error: unknown) {
+      logger.warn({ err: error, requestId: requestTiming.requestId }, "MOON 1 dashboard records are unavailable");
+      requestTiming.startResponseWrite();
+      res.status(503).json({
+        error: "MOON1_DASHBOARD_UNAVAILABLE",
+        message: "MOON 1 strategy records are temporarily unavailable.",
+      });
+      return;
+    }
+    const [historyResult, state, signals, trades, preferences, activeHealth, deliveryStatus] = dashboardData as [
+      { history: Awaited<ReturnType<typeof fetchMoon1History>> | null; error: unknown },
+      Awaited<ReturnType<typeof readMoon1StrategyState>>,
+      Awaited<ReturnType<typeof readMoon1SignalHistory>>,
+      Awaited<ReturnType<typeof readMoon1TradeHistory>>,
+      Awaited<ReturnType<typeof readMoon1NotificationPreferences>>,
+      Awaited<ReturnType<typeof readMoon1ActiveHealthIssue>>,
+      Awaited<ReturnType<typeof readMoon1NotificationDeliveryStatus>>,
+    ];
+
+    let historyStatus: "fresh" | "stale" | "unavailable" = "fresh";
+    const history = historyResult.history;
+    if (!history) {
+      historyStatus = historyResult.error instanceof InvalidMoon1HistoryError
+        && /stale/i.test(historyResult.error.message)
+        ? "stale"
+        : "unavailable";
+    }
+    const strategyFreshness = !history
+      ? historyStatus
+      : !state
+        ? "initializing" as const
+        : state.dataStatus === "unavailable"
+          ? state.lastProcessedSession ? "unavailable" as const : "initializing" as const
+          : state.lastProcessedSession === history.latestCompletedSession
+            ? "current" as const
+            : state.lastProcessedSession && state.lastProcessedSession > history.latestCompletedSession
+              ? "stale" as const
+              : "catching_up" as const;
+    const signalByDate = new Map(
+      signals.map((signal) => [String(signal["confirmationSession"]), signal]),
+    );
+    const chartPoints = history
+      ? buildMoon1PriceChart(history).map((point) => ({
+        ...point,
+        signal: signalByDate.get(point.sessionDate) ?? null,
+      }))
+      : [];
+    requestTiming.startResponseWrite();
+    res.json({
+      strategy: state ?? {
+        currentPosition: null,
+        lastProcessedSession: null,
+        latestCompletedSession: null,
+        pendingSignal: null,
+        dataStatus: "unavailable",
+        modelValue: null,
+        totalReturnPercent: null,
+        maximumDrawdownPercent: null,
+        lastError: null,
+        updatedAt: null,
+      },
+      strategyFreshness,
+      historyStatus,
+      latestCompletedSession: history?.latestCompletedSession ?? null,
+      sourceResponseAt: history?.sourceResponseAt ?? null,
+      priceBasis: "Yahoo split-adjusted daily OHLC; dividends excluded from modeled performance.",
+      chartPoints,
+      signalHistory: signals,
+      tradeHistory: trades,
+      performance: state ? {
+        startingValue: 100,
+        currentValue: state.modelValue,
+        totalReturnPercent: state.totalReturnPercent,
+        maximumDrawdownPercent: state.maximumDrawdownPercent,
+      } : null,
+      notificationPreferences: preferences,
+      activeHealthIssue: activeHealth,
+      notificationDeliveryStatus: deliveryStatus,
+    });
+  });
+
+  router.put("/operation-fast-and-furious/moon-1/notification-preferences", async (req: any, res: any): Promise<void> => {
+    if (!await authorize(req, res)) return;
+    const { signalsEnabled, healthEnabled } = req.body ?? {};
+    if (typeof signalsEnabled !== "boolean" || typeof healthEnabled !== "boolean") {
+      res.status(400).json({
+        error: "INVALID_MOON1_NOTIFICATION_PREFERENCES",
+        message: "Choose whether MOON 1 signal and data-health alerts are enabled.",
+      });
+      return;
+    }
+    try {
+      const preferences = await saveMoon1NotificationPreferences(
+        strategyPool,
+        String(req.get("x-operation-client-id")),
+        { signalsEnabled, healthEnabled },
+      );
+      res.json({ preferences });
+    } catch (error) {
+      logger.warn({ err: error }, "MOON 1 notification preferences could not be saved");
+      res.status(503).json({
+        error: "MOON1_NOTIFICATION_PREFERENCES_UNAVAILABLE",
+        message: "MOON 1 notification settings could not be saved.",
+      });
+    }
+  });
+
+  router.post("/operation-fast-and-furious/moon-1/notification-delivery-status", async (req: any, res: any): Promise<void> => {
+    if (!await authorize(req, res)) return;
+    try {
+      const status = await readMoon1NotificationDeliveryStatus(
+        strategyPool,
+        String(req.get("x-operation-client-id")),
+      );
+      res.json(status);
+    } catch (error) {
+      logger.warn({ err: error }, "MOON 1 notification delivery status is unavailable");
+      res.status(503).json({
+        error: "MOON1_NOTIFICATION_DELIVERY_STATUS_UNAVAILABLE",
+        message: "MOON 1 notification delivery status is temporarily unavailable.",
+      });
+    }
   });
 
   router.put("/operation-fast-and-furious/notification-preferences", async (req: any, res: any): Promise<void> => {

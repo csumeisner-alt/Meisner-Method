@@ -336,6 +336,47 @@ test("dashboard requires a configured PIN and never exposes market quotes withou
   });
 });
 
+test("MOON 1 dashboard and notification endpoints require the shared PIN before data access", async () => {
+  await withApi(
+    async () => 600,
+    () => "1234",
+    async (baseUrl) => {
+      const dashboard = await fetch(`${baseUrl}/operation-fast-and-furious/moon-1/dashboard`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Operation-Client-Id": CLIENT_ID,
+        },
+        body: JSON.stringify({ pin: "9999" }),
+      });
+      assert.equal(dashboard.status, 401);
+      assert.equal((await dashboard.json() as any).error, "INVALID_PIN");
+
+      const preferences = await fetch(`${baseUrl}/operation-fast-and-furious/moon-1/notification-preferences`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Operation-Client-Id": CLIENT_ID,
+        },
+        body: JSON.stringify({ pin: "9999", signalsEnabled: true, healthEnabled: true }),
+      });
+      assert.equal(preferences.status, 401);
+      assert.equal((await preferences.json() as any).error, "INVALID_PIN");
+
+      const deliveryStatus = await fetch(`${baseUrl}/operation-fast-and-furious/moon-1/notification-delivery-status`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Operation-Client-Id": CLIENT_ID,
+        },
+        body: JSON.stringify({ pin: "9999" }),
+      });
+      assert.equal(deliveryStatus.status, 401);
+      assert.equal((await deliveryStatus.json() as any).error, "INVALID_PIN");
+    },
+  );
+});
+
 test("dashboard rejects missing or malformed anonymous client IDs before checking PINs", async () => {
   await withApi(async () => 500, () => "7373", async (baseUrl) => {
     const response = await fetch(`${baseUrl}/operation-fast-and-furious/dashboard`, {
