@@ -49,7 +49,15 @@ const checks = data.checks.map(check => `<li class="check">
   <span class="badge ${check.status === "PASS" ? "pass" : "fail"}">${check.status}</span>
   <div><strong>${escape(check.name)}</strong><p>${escape(check.detail)}</p>
   ${check.failures.length ? `<ul>${check.failures.map(x => `<li>${escape(x)}</li>`).join("")}</ul>` : ""}</div></li>`).join("");
-const board = data.reviewRequired.map(item => `<article class="issue"><h3>${escape(item.title)}</h3><p>${escape(item.detail)}</p></article>`).join("");
+const board = data.reviewRequired.map(item => {
+  const title = item.title === "Bearish-priority wording versus existing recovery behavior"
+    ? "Bearish-priority rule is not enforced"
+    : item.title;
+  const detail = item.title === "Bearish-priority wording versus existing recovery behavior"
+    ? "The specified rule is that a confirmed two-close bearish VOO regime blocks a recovery BUY. The current engine emits recovery BUYs while that condition is already confirmed: 58 of 65 in this history. The normal SELL branch is gated on already holding SPXL, so it cannot veto an override while the strategy holds VOO. This is a rule-compliance failure, not a duplicate-record issue. No rule or saved history was changed."
+    : item.detail;
+  return `<article class="issue"><h3>${escape(title)}</h3><p>${escape(detail)}</p></article>`;
+}).join("");
 const notes = data.notes.map(note => `<li>${escape(note)}</li>`).join("");
 const examples = summary.recoveryTrips.filter(row => row.holdingSessions === 1).slice(0, 5).map(row =>
   `<tr><td>${row.buy}</td><td>${row.buyFill}</td><td>${row.nextSell}</td><td>${row.sellFill}</td><td>1</td></tr>`).join("");
@@ -90,16 +98,17 @@ details{border-bottom:1px solid var(--line);padding:13px 0}summary{cursor:pointe
 <header>
   <div class="eyebrow">Meisner Method / Read-only research audit</div>
   <h1>MOON 1 historical performance</h1>
-  <p class="lead">The saved replay reconciles. Recovery entries create substantial short-lived turnover, and bearish-priority wording still needs interpretation review.</p>
+  <p class="lead">The independent price-only replay reconciles to the saved records. The bearish-priority rule is not enforced. Earlier ChatGPT performance estimates are not treated as Replit backtest results.</p>
   <div class="metadata"><span class="tag">Full replay: ${data.period.start} → ${data.period.end}</span><span class="tag">${data.period.sessions.toLocaleString()} completed sessions</span><span class="tag">Price-only · dividends excluded</span><span class="badge warning">NOT AN UNQUALIFIED VALIDATION</span></div>
   <nav aria-label="Report sections"><a href="#verdict">Verdict</a><a href="#execution">222 signals explained</a><a href="#benchmarks">Benchmarks</a><a href="#rolling">Rolling five years</a><a href="#regimes">Market regimes</a><a href="#checks">Checks</a><a href="#ledger">Full ledger</a><a href="#method">Method & evidence</a></nav>
 </header>
 <main>
 <section id="verdict">
-  <div class="panel status"><div><strong>Records reconciled; rule interpretation unresolved</strong>
-    <p style="margin:8px 0 0">No numerical or saved-record discrepancies were found. The independent Decimal/share-based replay matches all saved signals and fills, the 4,085 daily equity points, and the price/SMA chart. This does not settle the bearish-priority wording or verify a separate published database.</p></div>
+  <div class="panel status"><div><strong>Numerical replay reconciles; bearish-priority rule check fails</strong>
+    <p style="margin:8px 0 0">The independent Decimal/share-based replay matches all saved signals and fills, the 4,085 daily equity points, and the price/SMA chart. Separately, the current signal logic permits recovery BUYs during a confirmed bearish regime. The published database was not independently inspected.</p></div>
     <div><div class="checks-total">12 / 12</div><small>numerical & data check groups passed</small></div>
   </div>
+  <p class="notice"><strong>Performance-claim provenance:</strong> The previously discussed 39.71% CAGR, −45.08% maximum drawdown, and 1.030 Sharpe were ChatGPT research estimates, not verified Replit results. They are not used as a Replit baseline in this report. The 23.64% CAGR below is the full September 2010–December 2026 replay; the matched April 2013–December 2026 comparison is reported separately.</p>
   <div class="kpis">
     <div class="kpi"><span>Full-history MOON 1 CAGR</span><strong>${pct(full.cagr)}</strong><small>${pct(full.totalReturn)} total return</small></div>
     <div class="kpi"><span>Daily-close maximum drawdown</span><strong class="negative">${pct(full.maxDrawdown)}</strong><small>Not intraday worst-case loss</small></div>
@@ -153,8 +162,8 @@ details{border-bottom:1px solid var(--line);padding:13px 0}summary{cursor:pointe
   <p class="notice"><strong>Interpret carefully:</strong> these rows concatenate noncontiguous days with the same lagged label. Large rebound days can still be labeled “bear” after a trailing-year loss. The bear sample has only 151 sessions; annualizing it produces very large figures. These are descriptive diagnostics—not bull/bear trading rules, realized regime portfolios, or forecasts. Linked drawdown differs from full-history drawdown.</p>
 </section>
 <section id="checks">
-  <div class="eyebrow">Verification results</div><h2>No failed numerical checks; two material qualifications</h2>
-  <p class="section-intro">The counts below refer to the captured evidence. The recovery-priority interpretation and workspace-versus-production scope remain visible qualifications, not silently passed checks.</p>
+  <div class="eyebrow">Verification results</div><h2>Numerical checks pass; bearish priority is not enforced</h2>
+  <p class="section-intro">The 12 passing groups validate data coverage, replay arithmetic, saved-record agreement, and matched comparisons. They do not override the separate rule-compliance failure: a recovery BUY can occur after two completed VOO closes below SMA100.</p>
   <ul class="checks">${checks}</ul>
   <div class="panel" style="margin-top:18px"><h3>Relevant tests: 34 passed, 0 failed, 0 skipped</h3>
     <ul><li>11 independent audit-math tests: thresholds, five-session boundary, next-open timing, first-day return, early-close CAGR timing, rolling windows, and drift detection.</li>
@@ -179,6 +188,8 @@ details{border-bottom:1px solid var(--line);padding:13px 0}summary{cursor:pointe
   <div class="eyebrow">Reproducibility & limitations</div><h2>Dates, assumptions, and evidence are explicit</h2>
   <div class="grid-two"><div class="panel"><h3>Data provenance</h3>
     <p>Yahoo daily OHLC fetched through the app's existing completed-session history provider. Prices are already split-adjusted and are not adjusted for dividends. No second split adjustment was applied.</p>
+    <p>A fresh Yahoo fetch matched the captured Open, High, Low, and Close for all 4,085 VOO sessions and all 4,085 SPXL sessions. At the comparison start, Yahoo dividend-adjusted Close / split-adjusted Close was 0.795771 for VOO and 0.905388 for SPXL; those factors reach 1.0 at the latest date.</p>
+    <p class="footnote">Applying the dividend-adjustment factor to OHLC as a sensitivity—not as the strategy's valid point-in-time signal data—produced 28.04% matched-period CAGR and 153 switches, not 39.71%. Such backward-adjusted history can change past SMA and recovery signals using later distributions, so it introduces look-ahead risk and is not treated as a valid strategy replay.</p>
     <p>Data end: <strong>${data.period.end}</strong>. Ledger capture: <strong>${escape(data.capturedAt)}</strong>. No later prices or live quotes enter the audit.</p>
     <p class="footnote">A fresh capture does not independently certify Yahoo's historical prices. Cross-provider verification was not performed.</p></div>
     <div class="panel"><h3>Independent arithmetic</h3><p>The audit owns fund units and swaps those units at the next open using 36-digit Decimal arithmetic. Production uses double-precision daily ratios. Every modeled fill and final state matched within relative tolerance 10⁻⁹; the historical AFTERBURNER CSV allows 10⁻⁵ for six-decimal seed rounding.</p>
