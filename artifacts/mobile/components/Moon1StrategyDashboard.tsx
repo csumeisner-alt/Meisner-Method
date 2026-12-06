@@ -499,7 +499,13 @@ export function Moon1StrategyDashboard({
 
     <View style={[s.panel, { borderColor: colors.border, backgroundColor: colors.card }]}>
       <SectionTitle eyebrow="PAPER MODEL" title="Replay performance" colors={colors} />
-      <Text style={[s.smallText, { color: colors.mutedForeground, marginTop: 3 }]}>Replay starts at 100% VOO and uses available saved history. No real orders.</Text>
+      <Text style={[s.smallText, { color: colors.mutedForeground, marginTop: 3 }]}>Replay starts at 100% VOO and uses available saved history.</Text>
+      <View testID="moon1-performance-disclosure" style={[s.warning, { borderColor: colors.gradeCaution, backgroundColor: colors.muted, marginTop: 8 }]}>
+        <Feather name="info" size={15} color={colors.gradeCaution} />
+        <Text style={[s.warningText, { color: colors.foreground }]}>
+          Price-only simulation: uses split-adjusted daily OHLC prices and excludes dividends. Returns and drawdown describe this simulated recommendation series, not actual account performance. No real orders are placed.
+        </Text>
+      </View>
       <View style={s.dataGrid}>
         <Metric label="Starting value" value={money(dashboard?.performance?.startingValue)} colors={colors} />
         <Metric label="Model value" value={money(dashboard?.performance?.currentValue)} colors={colors} />
