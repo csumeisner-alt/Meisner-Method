@@ -26,3 +26,9 @@ Yahoo's historical OHLC data already incorporates splits even when yfinance uses
 **Why:** Applying a second split adjustment manufactures price discontinuities, returns, and recovery signals.
 
 **How to apply:** Preserve the provider OHLC denomination for close-to-close calculations and next-open replay, and disclose excluded dividends in modeled performance.
+
+Keep drift audits independent from the production replay: derive expected signals and modeled values from an explicit OHLC snapshot, and read persisted history without writing strategy data.
+
+**Why:** The replay implementation and its own tests can change together, hiding divergence in the records shown to users.
+
+**How to apply:** Implement the audit oracle separately, compare saved MOON 1 fields directly, and use a read-only database transaction.

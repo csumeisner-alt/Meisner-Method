@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "export NODE_ENV=development && pnpm run build && pnpm run start",
     "dev:worker": "export NODE_ENV=development AFTERBURNER_WORKER_HEALTH_PORT=8098 && pnpm run build && node --enable-source-maps ./dist/afterburner-monitor.mjs",
+    "audit:moon1": "node --experimental-strip-types src/lib/moon1HistoryAudit.ts",
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
     "test": "node --test --experimental-strip-types \"src/**/*.test.ts\" && pnpm run build && python3 -m unittest discover -s src/lib -p 'test_*.py'",
