@@ -150,6 +150,8 @@ export function Moon1StrategyDashboard({
   const [range, setRange] = useState<ChartRange>("1Y");
   const [selection, setSelection] = useState<Selection>(null);
   const [visibility, setVisibility] = useState<SeriesVisibility>({ close: true, sma: true, buy: true, sell: true });
+  const [signalHistoryExpanded, setSignalHistoryExpanded] = useState(false);
+  const [strategyRulesExpanded, setStrategyRulesExpanded] = useState(false);
   const plotWidth = Math.max(220, width - 36);
   const points = useMemo(() => sortedPoints(dashboard?.chartPoints ?? []), [dashboard?.chartPoints]);
   const history = dashboard?.signalHistory ?? [];
@@ -437,6 +439,64 @@ export function Moon1StrategyDashboard({
       <Text style={[s.smallText, { color: colors.mutedForeground, marginTop: 8 }]}>SMA100 values and signal markers are only shown when present in saved dashboard history.</Text>
     </View>
 
+    <View testID="moon1-signal-history" style={[s.accordionPanel, { borderColor: colors.border, backgroundColor: colors.card }]}>
+      <Pressable
+        testID="moon1-signal-history-toggle"
+        accessibilityRole="button"
+        accessibilityState={{ expanded: signalHistoryExpanded }}
+        onPress={() => setSignalHistoryExpanded(value => !value)}
+        style={s.accordionToggle}
+      >
+        <View style={s.accordionHeadingCopy}>
+          <Text style={[s.accordionTitle, { color: colors.foreground }]}>MOON 1 SIGNAL HISTORY</Text>
+          <Text style={[s.accordionCaption, { color: colors.mutedForeground }]}>
+            {signalHistoryExpanded
+              ? `${history.length} saved transitions · newest first`
+              : `${history.length} saved transitions · tap to expand`}
+          </Text>
+        </View>
+        <Feather name={signalHistoryExpanded ? "chevron-up" : "chevron-down"} size={18} color={colors.primary} />
+      </Pressable>
+      {signalHistoryExpanded && (
+        <View testID="moon1-signal-history-content" style={s.accordionContent}>
+          {history.length
+            ? history.slice().sort((a, b) => b.confirmationSession.localeCompare(a.confirmationSession) || b.signalId - a.signalId)
+              .map(signal => <SignalCard key={signal.signalId} signal={signal} colors={colors} />)
+            : <View style={s.emptyLedger}>
+              <Feather name="inbox" size={18} color={colors.mutedForeground} />
+              <Text style={[s.smallText, { color: colors.mutedForeground }]}>No saved signals in the dashboard history.</Text>
+            </View>}
+        </View>
+      )}
+    </View>
+
+    <View testID="moon1-strategy-rules" style={[s.accordionPanel, { borderColor: colors.border, backgroundColor: colors.card }]}>
+      <Pressable
+        testID="moon1-strategy-rules-toggle"
+        accessibilityRole="button"
+        accessibilityState={{ expanded: strategyRulesExpanded }}
+        onPress={() => setStrategyRulesExpanded(value => !value)}
+        style={s.accordionToggle}
+      >
+        <View style={s.accordionRuleIcon}>
+          <Feather name="book-open" size={16} color={colors.foreground} />
+        </View>
+        <View style={s.accordionHeadingCopy}>
+          <Text style={[s.accordionTitle, { color: colors.foreground }]}>MOON 1 STRATEGY RULES</Text>
+        </View>
+        <Feather name={strategyRulesExpanded ? "chevron-up" : "chevron-down"} size={18} color={colors.primary} />
+      </Pressable>
+      {strategyRulesExpanded && (
+        <View testID="moon1-strategy-rules-content" style={[s.rules, { borderColor: colors.border, backgroundColor: colors.muted }]}>
+          <Text style={[s.eyebrow, { color: colors.primary }]}>FIXED MODEL RULES</Text>
+          <Text style={[s.ruleText, { color: colors.foreground }]}>Baseline: 100% VOO. Allocations are only 100% VOO or 100% SPXL.</Text>
+          <Text style={[s.ruleText, { color: colors.foreground }]}>Normal entry and exit require two consecutive completed VOO closes against SMA100.</Text>
+          <Text style={[s.ruleText, { color: colors.foreground }]}>Recovery: an 8% SPXL decline over five close-to-close intervals, then a close more than 1% above the prior two-close high within the next five sessions; once per VOO defensive episode.</Text>
+          <Text style={[s.ruleText, { color: colors.foreground }]}>Execution is at the next regular session open. No brokerage orders, cash, partial allocations, or protective stops.</Text>
+        </View>
+      )}
+    </View>
+
     <View style={[s.panel, { borderColor: colors.border, backgroundColor: colors.card }]}>
       <SectionTitle eyebrow="PAPER MODEL" title="Replay performance" colors={colors} />
       <Text style={[s.smallText, { color: colors.mutedForeground, marginTop: 3 }]}>Replay starts at 100% VOO and uses available saved history. No real orders.</Text>
@@ -447,13 +507,6 @@ export function Moon1StrategyDashboard({
         <Metric label="Maximum drawdown" value={fmtPercent(dashboard?.performance?.maximumDrawdownPercent)} colors={colors} tint={colors.gradeCaution} />
       </View>
       {!!dashboard?.priceBasis && <Text style={[s.smallText, { color: colors.mutedForeground, marginTop: 9 }]}>Price basis · {dashboard.priceBasis}</Text>}
-    </View>
-
-    <View style={[s.panel, { borderColor: colors.border, backgroundColor: colors.card }]}>
-      <SectionTitle eyebrow="SAVED LEDGER" title={`Signal history · ${history.length}`} colors={colors} />
-      {history.length ? history.slice().sort((a, b) => b.confirmationSession.localeCompare(a.confirmationSession) || b.signalId - a.signalId)
-        .map(signal => <SignalCard key={signal.signalId} signal={signal} colors={colors} />)
-        : <View style={s.emptyLedger}><Feather name="inbox" size={18} color={colors.mutedForeground} /><Text style={[s.smallText, { color: colors.mutedForeground }]}>No saved signals in the dashboard history.</Text></View>}
     </View>
 
     <View style={[s.panel, { borderColor: colors.border, backgroundColor: colors.card }]}>
@@ -491,13 +544,6 @@ export function Moon1StrategyDashboard({
       {!!dashboard?.notificationDeliveryStatus.hasMore && <Text style={[s.smallText, { color: colors.mutedForeground, marginTop: 8 }]}>Additional delivery records are not included in this dashboard payload.</Text>}
     </View>
 
-    <View style={[s.rules, { borderColor: colors.border, backgroundColor: colors.muted }]}>
-      <Text style={[s.eyebrow, { color: colors.primary }]}>FIXED MODEL RULES</Text>
-      <Text style={[s.ruleText, { color: colors.foreground }]}>Baseline: 100% VOO. Allocations are only 100% VOO or 100% SPXL.</Text>
-      <Text style={[s.ruleText, { color: colors.foreground }]}>Normal entry and exit require two consecutive completed VOO closes against SMA100.</Text>
-      <Text style={[s.ruleText, { color: colors.foreground }]}>Recovery: an 8% SPXL decline over five close-to-close intervals, then a close more than 1% above the prior two-close high within the next five sessions; once per VOO defensive episode.</Text>
-      <Text style={[s.ruleText, { color: colors.foreground }]}>Execution is at the next regular session open. No brokerage orders, cash, partial allocations, or protective stops.</Text>
-    </View>
   </View>;
 }
 
@@ -537,6 +583,13 @@ const s = StyleSheet.create({
   pendingBox: { flexDirection: "row", gap: 8, padding: 9, borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, alignItems: "flex-start" },
   errorText: { fontSize: 11, lineHeight: 16, marginTop: 4 },
   panel: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, padding: 12, overflow: "hidden" },
+  accordionPanel: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 16, padding: 15, gap: 13 },
+  accordionToggle: { minHeight: 40, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  accordionHeadingCopy: { flex: 1, gap: 3 },
+  accordionTitle: { fontSize: 12, fontWeight: "800", letterSpacing: 0.65 },
+  accordionCaption: { fontSize: 11, lineHeight: 16, marginTop: 3 },
+  accordionContent: { gap: 2 },
+  accordionRuleIcon: { width: 22, alignItems: "flex-start" },
   sectionHeading: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 },
   sectionTitle: { fontSize: 17, fontWeight: "700", letterSpacing: 0.1, marginTop: 2 },
   rangeRow: { flexDirection: "row", gap: 5, marginBottom: 7 },

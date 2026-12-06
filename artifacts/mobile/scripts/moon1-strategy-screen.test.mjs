@@ -57,3 +57,21 @@ test("MOON 1 never treats stale or uninitialized state as a current recommendati
   assert.match(screen, /no next-open fill is recorded yet/);
   assert.match(screen, /moon1-chart-unavailable/);
 });
+
+test("MOON 1 follows AFTERBURNER section order with collapsed saved history and rules", () => {
+  const chart = screen.indexOf('eyebrow="PRICE HISTORY"');
+  const history = screen.indexOf('testID="moon1-signal-history-toggle"');
+  const rules = screen.indexOf('testID="moon1-strategy-rules-toggle"');
+  const performance = screen.indexOf('eyebrow="PAPER MODEL"');
+  const notifications = screen.indexOf('eyebrow="CONTROL ROOM"');
+  assert.ok(chart >= 0 && history > chart && rules > history);
+  assert.ok(performance > rules && notifications > performance);
+  assert.match(screen, /accessibilityState=\{\{ expanded: signalHistoryExpanded \}\}/);
+  assert.match(screen, /accessibilityState=\{\{ expanded: strategyRulesExpanded \}\}/);
+  assert.match(screen, /useState\(false\)/);
+  assert.match(screen, /moon1-signal-history-content/);
+  assert.match(screen, /moon1-strategy-rules-content/);
+  assert.match(screen, /\$\{history\.length\} saved transitions/);
+  assert.match(screen, /FIXED MODEL RULES/);
+  assert.match(screen, /next regular session open/);
+});
