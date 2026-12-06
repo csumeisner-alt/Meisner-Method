@@ -44,6 +44,26 @@ test("dashboard checks the PIN through the API and never stores or ships it in t
   assert.doesNotMatch(screen, /7373|OPERATION_FAST_AND_FURIOUS_PIN|AsyncStorage/);
 });
 
+test("strategy selector keeps MOON 1 separate from AFTERBURNER data and controls", () => {
+  assert.match(screen, /type StrategyId = 'afterburner1' \| 'moon1'/);
+  assert.match(screen, /label: 'AFTERBURNER 1'/);
+  assert.match(screen, /label: 'MOON 1'/);
+  assert.match(screen, /testID="operation-fast-and-furious-strategy-dropdown"/);
+  assert.match(screen, /testID=\{`operation-fast-and-furious-strategy-option-\$\{strategy\.id\}`\}/);
+  assert.match(screen, /onSelect\(strategy\.id\)/);
+
+  const strategyView = screen.slice(
+    screen.indexOf("selectedStrategy === 'afterburner1' ?"),
+    screen.indexOf("function NotificationPreferenceRow"),
+  );
+  assert.match(strategyView, /<AfterburnerStrategyChart/);
+  assert.match(strategyView, /<AfterburnerSignalHistory/);
+  assert.match(strategyView, /afterburner1-notification-preferences/);
+  assert.match(strategyView, /<MoonStrategyPlaceholder colors=\{colors\} \/>/);
+  assert.match(screen, /testID="moon1-strategy-setup-pending"/);
+  assert.match(screen, /No recommendation is shown, and AFTERBURNER 1 data will not be used here/);
+});
+
 test("unlock timing uses one opaque request ID without logging PIN or device identifiers", () => {
   assert.match(screen, /Crypto\.randomUUID\(\)/);
   assert.match(screen, /source === 'button' \? 'button_tap' : 'keyboard_submit'/);

@@ -49,6 +49,13 @@ type PendingUnlockUiTiming = UnlockTimingContext & {
   networkApiMs: number;
 };
 
+type StrategyId = 'afterburner1' | 'moon1';
+
+const STRATEGIES: { id: StrategyId; label: string; subtitle: string }[] = [
+  { id: 'afterburner1', label: 'AFTERBURNER 1', subtitle: 'V5 · VOO 100-day trend strategy' },
+  { id: 'moon1', label: 'MOON 1', subtitle: 'Strategy setup pending' },
+];
+
 function formatPrice(price: number | null) {
   return price == null
     ? 'Unavailable'
@@ -105,6 +112,7 @@ export default function OperationFastAndFuriousScreen() {
   } = usePushNotifications();
   const [focused, setFocused] = useState(false);
   const [installationId, setInstallationId] = useState('');
+  const [selectedStrategy, setSelectedStrategy] = useState<StrategyId>('afterburner1');
   const { mutateAsync: initializeStrategy } = useInitializeAfterburnerV5ManualPosition({
     request: installationId
       ? { headers: { 'X-Operation-Client-Id': installationId } }
@@ -401,6 +409,7 @@ export default function OperationFastAndFuriousScreen() {
     if (focused) return;
     setPin('');
     setAuthorized(false);
+    setSelectedStrategy('afterburner1');
     setQuotes([]);
     setStrategy(null);
     setChartStatus('unavailable');
@@ -530,6 +539,13 @@ export default function OperationFastAndFuriousScreen() {
           </View>
         ) : (
           <>
+            <StrategySelector
+              selected={selectedStrategy}
+              onSelect={setSelectedStrategy}
+              colors={colors}
+            />
+            {selectedStrategy === 'afterburner1' ? (
+              <>
             <View
               testID="afterburner1-strategy-status"
               accessibilityLiveRegion="polite"
@@ -1020,6 +1036,10 @@ export default function OperationFastAndFuriousScreen() {
                 Recommendations are not executed trades. This dashboard does not place orders or change user portfolios.
               </Text>
             </View>
+              </>
+            ) : (
+              <MoonStrategyPlaceholder colors={colors} />
+            )}
           </>
         )}
       </KeyboardAwareScrollViewCompat>
@@ -1112,6 +1132,105 @@ function MetricCard({
         {value}
       </Text>
       <Text style={[styles.metricDetail, { color: colors.mutedForeground }]} numberOfLines={2}>{detail}</Text>
+    </View>
+  );
+}
+
+function StrategySelector({
+  selected,
+  onSelect,
+  colors,
+}: {
+  selected: StrategyId;
+  onSelect: (strategy: StrategyId) => void;
+  colors: ReturnType<typeof useColors>;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const selectedOption = STRATEGIES.find((strategy) => strategy.id === selected) ?? STRATEGIES[0];
+
+  return (
+    <View testID="operation-fast-and-furious-strategy-selector" style={styles.strategySelector}>
+      <Text style={[styles.selectorLabel, { color: colors.mutedForeground, fontFamily: 'Inter_600SemiBold' }]}>
+        STRATEGY
+      </Text>
+      <Pressable
+        testID="operation-fast-and-furious-strategy-dropdown"
+        accessibilityRole="button"
+        accessibilityLabel={`Selected strategy: ${selectedOption.label}`}
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded((value) => !value)}
+        style={[styles.strategySelectorButton, { backgroundColor: colors.card, borderColor: colors.border }]}
+      >
+        <View style={styles.selectorCopy}>
+          <Text style={[styles.selectorValue, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>
+            {selectedOption.label}
+          </Text>
+          <Text style={[styles.selectorSubtitle, { color: colors.mutedForeground }]}>
+            {selectedOption.subtitle}
+          </Text>
+        </View>
+        <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={19} color={colors.primary} />
+      </Pressable>
+      {expanded && (
+        <View
+          testID="operation-fast-and-furious-strategy-options"
+          accessibilityRole="list"
+          style={[styles.strategyOptions, { backgroundColor: colors.card, borderColor: colors.border }]}
+        >
+          {STRATEGIES.map((strategy) => {
+            const isSelected = strategy.id === selected;
+            return (
+              <Pressable
+                key={strategy.id}
+                testID={`operation-fast-and-furious-strategy-option-${strategy.id}`}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
+                onPress={() => {
+                  onSelect(strategy.id);
+                  setExpanded(false);
+                }}
+                style={[
+                  styles.strategyOption,
+                  { borderColor: colors.border, backgroundColor: isSelected ? colors.primary + '14' : 'transparent' },
+                ]}
+              >
+                <View style={styles.selectorCopy}>
+                  <Text style={[
+                    styles.selectorValue,
+                    { color: isSelected ? colors.primary : colors.foreground, fontFamily: 'Inter_700Bold' },
+                  ]}>
+                    {strategy.label}
+                  </Text>
+                  <Text style={[styles.selectorSubtitle, { color: colors.mutedForeground }]}>
+                    {strategy.subtitle}
+                  </Text>
+                </View>
+                {isSelected && <Feather name="check" size={17} color={colors.primary} />}
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function MoonStrategyPlaceholder({ colors }: { colors: ReturnType<typeof useColors> }) {
+  return (
+    <View
+      testID="moon1-strategy-setup-pending"
+      accessibilityLiveRegion="polite"
+      style={[styles.moonPlaceholder, { backgroundColor: colors.card, borderColor: colors.border }]}
+    >
+      <View style={[styles.moonIcon, { backgroundColor: colors.primary + '18' }]}>
+        <Feather name="moon" size={20} color={colors.primary} />
+      </View>
+      <Text style={[styles.cardTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>
+        MOON 1 setup pending
+      </Text>
+      <Text style={[styles.body, { color: colors.mutedForeground }]}>
+        Its strategy rules, signals, chart, and notifications have not been configured yet. No recommendation is shown, and AFTERBURNER 1 data will not be used here.
+      </Text>
     </View>
   );
 }
@@ -1252,5 +1371,15 @@ const styles = StyleSheet.create({
   refreshNote: { width: '100%', maxWidth: 720, textAlign: 'center', fontSize: 11, lineHeight: 17 },
   noticeCard: { width: '100%', maxWidth: 720, flexDirection: 'row', gap: 11, borderWidth: 1, borderRadius: 14, padding: 14, marginTop: 1 },
   noticeText: { flex: 1, fontSize: 12, lineHeight: 18 },
+  strategySelector: { width: '100%', maxWidth: 720, gap: 7, zIndex: 2 },
+  selectorLabel: { fontSize: 9, letterSpacing: 1 },
+  strategySelectorButton: { minHeight: 60, width: '100%', borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  selectorCopy: { flex: 1, gap: 3 },
+  selectorValue: { fontSize: 12, letterSpacing: 0.55 },
+  selectorSubtitle: { fontSize: 10, lineHeight: 14 },
+  strategyOptions: { width: '100%', borderWidth: 1, borderRadius: 14, paddingHorizontal: 9, paddingVertical: 5 },
+  strategyOption: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 9, borderBottomWidth: StyleSheet.hairlineWidth },
+  moonPlaceholder: { width: '100%', maxWidth: 720, minHeight: 220, borderWidth: 1, borderRadius: 20, padding: 22, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  moonIcon: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   strategyMeta: { fontSize: 11, lineHeight: 16 },
 });
