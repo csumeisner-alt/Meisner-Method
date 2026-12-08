@@ -368,17 +368,9 @@ function createTransferDatabase(additionalEventIds: string[] = []) {
         && item.installationId === values?.[1]);
       if (participant) {
         const delta = sql.includes("cash_balance-$3") ? -Number(values?.[2]) : Number(values?.[2]);
-        assert.match(sql, /valuation_snapshot IS NULL/);
-        assert.match(sql, /trade_count=0/);
-        assert.match(sql, /holdings='\[\]'::jsonb/);
-        const cashOnly = participant.valuationSnapshot == null
-          && participant.tradeCount === 0
-          && participant.holdings.length === 0
-          && participant.startEquity > 0
-          && participant.equity === participant.cashBalance;
         participant.cashBalance += delta;
-        if (cashOnly) {
-          participant.equity += delta;
+        participant.equity = Math.max(0, participant.equity + delta);
+        if (participant.startEquity > 0) {
           participant.returnPercent = ((participant.equity - participant.startEquity) / participant.startEquity) * 100;
         }
       }
@@ -1127,7 +1119,7 @@ test("$1,001 transfer updates refreshed cash-only standings once and preserves t
   });
 });
 
-test("$1,001 transfer refreshes credited cash without refreshing reported holdings", async () => {
+test("$1,001 transfer refreshes credited cash and keeps server-priced holdings current", async () => {
   const db = createTransferDatabase();
   Object.assign(db.participants[0], {
     startEquity: 2_000,
@@ -1166,7 +1158,7 @@ test("$1,001 transfer refreshes credited cash without refreshing reported holdin
     assert.equal(recipient.equity, 1_801);
     assert.equal(recipient.returnPercent, 260.2);
     assert.equal(recipient.scoreSource, "server");
-    assert.equal(recipient.updatedAt, oldScoreTime.toISOString());
+    assert.equal(recipient.updatedAt, "2026-11-18T17:00:00.000Z");
     assert.deepEqual(
       recipient.holdings.map((holding: any) => [holding.symbol, holding.marketValue]),
       [["AAPL", 300]],
@@ -1175,8 +1167,9 @@ test("$1,001 transfer refreshes credited cash without refreshing reported holdin
   }, Date.parse("2026-11-18T17:00:00.000Z"), new Map(), async () => 150);
 });
 
-test("cash transfers keep scores with holdings unchanged", async () => {
+test("cash transfers update equity and return for participants with holdings without changing updatedAt", async () => {
   const db = createTransferDatabase();
+  const oldScoreTime = db.participants[0].updatedAt;
   Object.assign(db.participants[0], {
     equity: 1_200,
     returnPercent: 20,
@@ -1192,8 +1185,9 @@ test("cash transfers keep scores with holdings unchanged", async () => {
     });
     assert.equal(response.status, 200);
     assert.equal(db.participants[0].cashBalance, 750);
-    assert.equal(db.participants[0].equity, 1_200);
-    assert.equal(db.participants[0].returnPercent, 20);
+    assert.equal(db.participants[0].equity, 950);
+    assert.equal(db.participants[0].returnPercent, -5);
+    assert.equal(db.participants[0].updatedAt, oldScoreTime);
   });
 });
 
@@ -2674,7 +2668,7 @@ test("Lightning leaderboard shows queued opted-in participants without exposing 
   }, Date.parse("2026-11-25T16:00:00.000Z"), savedConfigurations);
 });
 
-test("Lightning leaderboard includes event-tagged account details for entered participants without ranked entries", async () => {
+test("Lightning leaderboard ranks entered opted-in participants from server fills even without saved entries", async () => {
   const lightningEventId = "lightning-2026-11-27";
   const configuration = expectedEventArenaConfiguration(lightningEventId);
   assert.ok(configuration);
@@ -2729,27 +2723,27 @@ test("Lightning leaderboard includes event-tagged account details for entered pa
     });
     assert.equal(response.status, 200);
     const result = await response.json() as any;
-    assert.deepEqual(result.entries, []);
-    assert.deepEqual(result.registrations[0], {
-      alias: "MarketFox",
-      isCurrentUser: true,
-      status: "entered",
-      startEquity: 100_000,
-      equity: 100_100,
-      profitLoss: 100,
-      returnPercent: 0.1,
-      cashBalance: 99_000,
-      tradeCount: 1,
-      holdings: [{
-        symbol: "AAPL",
-        companyName: "Apple Inc.",
-        allocationPercent: 1.098901098901099,
-        side: "long",
-        marketValue: 1_100,
-        assetType: "stock",
-      }],
-      updatedAt: "2026-11-27T14:35:00.000Z",
-    });
+    assert.equal(result.entries.length, 1);
+    assert.deepEqual(result.registrations, []);
+    assert.equal(result.entries[0].rank, 1);
+    assert.equal(result.entries[0].alias, "MarketFox");
+    assert.equal(result.entries[0].isCurrentUser, true);
+    assert.equal(result.entries[0].scoreSource, "server");
+    assert.equal(result.entries[0].startEquity, 100_000);
+    assert.equal(result.entries[0].equity, 100_100);
+    assert.equal(result.entries[0].profitLoss, 100);
+    assert.equal(result.entries[0].returnPercent, 0.1);
+    assert.equal(result.entries[0].cashBalance, 99_000);
+    assert.equal(result.entries[0].tradeCount, 1);
+    assert.deepEqual(result.entries[0].holdings, [{
+      symbol: "AAPL",
+      companyName: "Apple Inc.",
+      allocationPercent: 1.098901098901099,
+      side: "long",
+      marketValue: 1_100,
+      assetType: "stock",
+    }]);
+    assert.equal(result.entries[0].updatedAt, "2026-11-27T14:35:00.000Z");
     assert.equal(JSON.stringify(result).includes(installationId), false);
   }, Date.parse("2026-11-27T14:35:00.000Z"), savedConfigurations, async (symbol) => {
     assert.equal(symbol, "AAPL");
@@ -3421,7 +3415,7 @@ test("regular leaderboards revalue holdings without refreshing an older submitte
   assert.equal(firstRefresh.entries[0].scoreSource, "server");
   assert.equal(firstRefresh.entries[0].holdings[0].marketValue, 20_000);
   assert.equal(firstRefresh.entries[0].holdings[0].allocationPercent, 20);
-  assert.equal(firstRefresh.entries[0].updatedAt, "2026-11-18T16:00:00.000Z");
+  assert.equal(firstRefresh.entries[0].updatedAt, "2026-11-18T17:00:00.000Z");
   assert.equal(JSON.stringify(firstRefresh).includes('"shares"'), false);
   assert.equal(JSON.stringify(firstRefresh).includes("valuation_snapshot"), false);
 
@@ -3432,7 +3426,7 @@ test("regular leaderboards revalue holdings without refreshing an older submitte
   assert.deepEqual(nextRefresh.entries.map((entry: any) => entry.alias), ["Beta", "Alpha"]);
   assert.equal(nextRefresh.entries[0].equity, 100_000);
   assert.equal(nextRefresh.entries[0].scoreSource, "server");
-  assert.equal(nextRefresh.entries[0].updatedAt, "2026-11-18T16:00:00.000Z");
+  assert.equal(nextRefresh.entries[0].updatedAt, "2026-11-18T17:02:00.000Z");
   // Neither participant uploaded or signed in between these anonymous reads.
   assert.ok(nextRefresh.entries.every((entry: any) => entry.isCurrentUser === false));
 
@@ -3522,6 +3516,43 @@ test("cash-only legacy registrations stay current after transfers, but missing h
     assert.equal(missing.scoreSource, "participant");
     assert.equal(missing.updatedAt, updatedAt.toISOString());
   }, Date.parse("2026-11-18T17:00:00.000Z"));
+});
+
+test("ended regular events still reconcile legacy cash-only entries whose cash reflects transfers", async () => {
+  const updatedAt = new Date("2026-11-18T14:00:00.000Z");
+  const rows = [
+    {
+      installation_id: "ended-cash-only-participant-1",
+      participant_token: "ended-cash-only-public-token-1",
+      alias: "Amazon Prime",
+      start_equity: 250_000,
+      equity: 250_000,
+      cash_balance: 251_001,
+      trade_count: 0,
+      holdings: [],
+      valuation_snapshot: null,
+      updated_at: updatedAt,
+    },
+  ];
+  await withApi(async (sql) => {
+    if (sql.includes("FROM event_arena_leaderboard_entries")) return { rows };
+    if (sql.includes("FROM event_arena_cash_transfers")) {
+      return {
+        rows: [{
+          participant_installation_id: "ended-cash-only-participant-1",
+          net_amount: 1_001,
+        }],
+      };
+    }
+    return { rows: [] };
+  }, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/event-arena/${eventId}/leaderboard`);
+    assert.equal(response.status, 200);
+    const body = await response.json() as any;
+    assert.equal(body.entries.length, 1);
+    assert.equal(body.entries[0].equity, 251_001);
+    assert.equal(body.entries[0].returnPercent, 0.4004);
+  }, Date.parse("2026-11-23T17:00:00.000Z"));
 });
 
 test("leaderboard response is event-scoped and does not expose installation IDs or trade details", async () => {

@@ -1436,6 +1436,7 @@ export function PaperChallengeLeaderboard({
       setCashTransferOpen(false);
       setCashTransferAmount('');
       setCashTransferRequestKey('');
+      void leaderboardQuery.refetch();
     } catch (error) {
       setCashTransferError(error instanceof Error ? error.message : 'Cash was not confirmed. Retry this transfer.');
     } finally {

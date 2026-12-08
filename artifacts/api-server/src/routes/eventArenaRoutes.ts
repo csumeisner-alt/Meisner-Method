@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   EVENT_ARENA_RETENTION_DAYS,
   purgeExpiredEventArenaEntries,
@@ -1695,6 +1695,34 @@ export function createEventArenaRouter(
           };
         })
         : rows.map((row: any) => ({ ...row, score_source: "participant" }));
+      if (configuration.eventType === "lightning-round") {
+        for (const participant of participantRows) {
+          const participantId = String(participant.installation_id);
+          if (
+            activeEntryInstallationIds.has(participantId)
+            || !participantsWithCurrentScores.has(participantId)
+          ) continue;
+          const details = participantDetails.get(participantId);
+          if (!details) continue;
+          activeEntryInstallationIds.add(participantId);
+          scoredRows.push({
+            installation_id: participantId,
+            participant_token: createHash("sha256")
+              .update(`lightning:${req.params.eventId}:${participantId}`)
+              .digest("hex")
+              .slice(0, 32),
+            score_source: "server",
+            alias: details.alias,
+            start_equity: details.startEquity,
+            equity: details.equity,
+            cash_balance: details.cashBalance,
+            return_percent: details.returnPercent,
+            trade_count: details.tradeCount,
+            holdings: details.holdings,
+            updated_at: new Date(details.updatedAt),
+          });
+        }
+      }
       if (configuration.eventType !== "lightning-round" && now() < expectedWindow.endAtMs) {
         const snapshotsByInstallation = new Map<string, EventArenaValuationSnapshot>();
         const legacyCashOnlyCandidates = rows.filter((row: any) =>
@@ -1820,23 +1848,73 @@ export function createEventArenaRouter(
           const quoteObservedAtMs = priceTimes.length > 0
             ? Math.min(...priceTimes.filter((value): value is number => value != null))
             : now();
-          const snapshotUpdatedAtMs = row.valuation_snapshot_updated_at instanceof Date
-            ? row.valuation_snapshot_updated_at.getTime()
-            : Date.parse(row.valuation_snapshot_updated_at ?? row.updated_at);
           return {
             ...row,
             score_source: "server",
             equity,
             return_percent: ((equity - Number(row.start_equity)) / Number(row.start_equity)) * 100,
             holdings,
-            // A new quote does not refresh the participant-reported position
-            // quantities. Cash-only scores remain fresh because their balance
-            // is server-authoritative and has no position snapshot to age.
-            updated_at: new Date(snapshot.positions.length > 0 && Number.isFinite(snapshotUpdatedAtMs)
-              ? Math.min(quoteObservedAtMs, snapshotUpdatedAtMs)
-              : quoteObservedAtMs),
+            // Position quantities remain valid while their owner is offline.
+            // Freshness here reflects the server quote valuation, not the last upload.
+            updated_at: new Date(quoteObservedAtMs),
           };
         });
+      } else if (configuration.eventType !== "lightning-round") {
+        // Reconcile ended legacy cash-only entries whose DB equity predates transfer updates.
+        const legacyEndedCashCandidates = rows.filter((row: any) =>
+          row.valuation_snapshot == null
+          && row.trade_count != null
+          && Number(row.trade_count) === 0
+          && Array.isArray(row.holdings)
+          && row.holdings.length === 0
+          && Number.isFinite(Number(row.cash_balance))
+          && Number(row.cash_balance) >= 0
+          && Number.isFinite(Number(row.equity))
+          && Number(row.equity) !== Number(row.cash_balance),
+        );
+        if (legacyEndedCashCandidates.length > 0) {
+          const { rows: transferDeltas } = await db.query(
+            `SELECT participant_installation_id,
+                    SUM(amount_delta)::double precision AS net_amount
+             FROM (
+               SELECT recipient_installation_id AS participant_installation_id,
+                      amount AS amount_delta
+               FROM event_arena_cash_transfers
+               WHERE event_id=$1
+                 AND recipient_installation_id=ANY($2::text[])
+                 AND event_end_at > NOW() - ($3 * INTERVAL '1 day')
+               UNION ALL
+               SELECT sender_installation_id AS participant_installation_id,
+                      -amount AS amount_delta
+               FROM event_arena_cash_transfers
+               WHERE event_id=$1
+                 AND sender_installation_id=ANY($2::text[])
+                 AND event_end_at > NOW() - ($3 * INTERVAL '1 day')
+             ) AS transfer_deltas
+             GROUP BY participant_installation_id`,
+            [
+              req.params.eventId,
+              legacyEndedCashCandidates.map((row: any) => String(row.installation_id)),
+              EVENT_ARENA_RETENTION_DAYS,
+            ],
+          );
+          const netById = new Map<string, number>();
+          for (const item of transferDeltas) {
+            netById.set(String(item.participant_installation_id), Number(item.net_amount));
+          }
+          scoredRows = scoredRows.map((row: any) => {
+            const net = netById.get(String(row.installation_id));
+            if (net == null) return row;
+            if (Math.abs(Number(row.equity) + net - Number(row.cash_balance)) > 1e-7) return row;
+            const reconciledEquity = Number(row.cash_balance);
+            const startEquity = Number(row.start_equity);
+            return {
+              ...row,
+              equity: reconciledEquity,
+              return_percent: startEquity > 0 ? ((reconciledEquity - startEquity) / startEquity) * 100 : row.return_percent,
+            };
+          });
+        }
       }
       const registrations = participantRows
         .filter((participant: any) =>
@@ -2092,11 +2170,20 @@ export function createEventArenaRouter(
         const { rows } = await client.query(
           `INSERT INTO event_arena_leaderboard_entries
             (event_id, installation_id, alias, start_equity, equity, return_percent, trade_count, holdings, event_start_at, event_end_at, updated_at, cash_balance)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,TO_TIMESTAMP($9 / 1000.0),TO_TIMESTAMP($10 / 1000.0),NOW(),
-             $11 + COALESCE((SELECT SUM(CASE WHEN recipient_installation_id=$2 THEN amount ELSE -amount END)
-               FROM event_arena_cash_transfers
-               WHERE event_id=$1 AND (sender_installation_id=$2 OR recipient_installation_id=$2)
-                 AND transfer_ref <> ALL($12::text[])),0))
+           SELECT
+             $1::text, $2::text, $3::text, $4::double precision,
+             GREATEST(0, $5::double precision + delta.net_transfer),
+             CASE WHEN $4::double precision > 0
+               THEN ((GREATEST(0, $5::double precision + delta.net_transfer) - $4::double precision) / $4::double precision) * 100
+               ELSE $6::double precision END,
+             $7::integer, $8::jsonb, TO_TIMESTAMP($9::double precision / 1000.0), TO_TIMESTAMP($10::double precision / 1000.0), NOW(),
+             GREATEST(0, $11::double precision + delta.net_transfer)
+           FROM (
+             SELECT COALESCE(SUM(CASE WHEN recipient_installation_id=$2::text THEN amount ELSE -amount END), 0)::double precision AS net_transfer
+             FROM event_arena_cash_transfers
+             WHERE event_id=$1::text AND (sender_installation_id=$2::text OR recipient_installation_id=$2::text)
+               AND transfer_ref <> ALL($12::text[])
+           ) AS delta
          ON CONFLICT (event_id, installation_id) DO UPDATE SET
            alias=EXCLUDED.alias,
            start_equity=EXCLUDED.start_equity,
@@ -2332,11 +2419,6 @@ export function createEventArenaRouter(
       res.status(409).json({ error: MOUNTAIN_CHAMPIONSHIP_TRANSFER_LOCK_MESSAGE });
       return;
     }
-    const cashOnlyReconciliation = `valuation_snapshot IS NULL
-             AND trade_count=0
-             AND holdings='[]'::jsonb
-             AND start_equity > 0
-             AND equity=cash_balance`;
     try {
       await purgeExpiredEventArenaEntries(db);
       const result = await withTransaction(db, async (client) => {
@@ -2400,9 +2482,9 @@ export function createEventArenaRouter(
         await client.query(
           `UPDATE event_arena_leaderboard_entries
            SET cash_balance=cash_balance-$3,
-               equity=CASE WHEN ${cashOnlyReconciliation} THEN equity-$3 ELSE equity END,
-               return_percent=CASE WHEN ${cashOnlyReconciliation}
-                 THEN ((equity-$3-start_equity)/start_equity)*100
+               equity=GREATEST(0, equity-$3),
+               return_percent=CASE WHEN start_equity > 0
+                 THEN ((GREATEST(0, equity-$3)-start_equity)/start_equity)*100
                  ELSE return_percent END
            WHERE event_id=$1 AND installation_id=$2`,
           [eventId, senderInstallationId, amount],
@@ -2410,8 +2492,8 @@ export function createEventArenaRouter(
         await client.query(
           `UPDATE event_arena_leaderboard_entries
            SET cash_balance=cash_balance+$3,
-               equity=CASE WHEN ${cashOnlyReconciliation} THEN equity+$3 ELSE equity END,
-               return_percent=CASE WHEN ${cashOnlyReconciliation}
+               equity=equity+$3,
+               return_percent=CASE WHEN start_equity > 0
                  THEN ((equity+$3-start_equity)/start_equity)*100
                  ELSE return_percent END
            WHERE event_id=$1 AND installation_id=$2`,

@@ -13,6 +13,7 @@ import {
   Animated,
   AppState,
   Alert,
+  DeviceEventEmitter,
   KeyboardAvoidingView,
   ImageBackground,
   Modal,
@@ -267,7 +268,26 @@ async function writePaperCache(data: PaperCache) {
   paperCacheWriteQueue = paperCacheWriteQueue
     .catch(() => {})
     .then(async () => {
-      await AsyncStorage.setItem(PAPER_CACHE_KEY, JSON.stringify(data));
+      let persistedPayload: Record<string, unknown> = { ...data };
+      const incomingAppliedIds = (data as unknown as { eventArenaAppliedTransferIds?: unknown })
+        .eventArenaAppliedTransferIds;
+      if (!Array.isArray(incomingAppliedIds)) {
+        try {
+          const existingRaw = await AsyncStorage.getItem(PAPER_CACHE_KEY);
+          if (existingRaw) {
+            const existing = JSON.parse(existingRaw) as { eventArenaAppliedTransferIds?: unknown };
+            if (Array.isArray(existing.eventArenaAppliedTransferIds)) {
+              persistedPayload = {
+                ...persistedPayload,
+                eventArenaAppliedTransferIds: existing.eventArenaAppliedTransferIds,
+              };
+            }
+          }
+        } catch {
+          // Proceed with writing the latest cache if the prior entry cannot be parsed.
+        }
+      }
+      await AsyncStorage.setItem(PAPER_CACHE_KEY, JSON.stringify(persistedPayload));
       await AsyncStorage.setItem(PAPER_PORTFOLIO_PRELOAD_KEY, JSON.stringify(preloadCache));
     })
     .catch(() => {});
@@ -2589,6 +2609,15 @@ export default function PaperScreen() {
     didFocusOnceRef.current = true;
     return () => setIsFocused(false);
   }, []));
+
+  useEffect(() => {
+    const subscription = DeviceEventEmitter.addListener('eventArenaCashReceived', () => {
+      if (loadedRef.current) {
+        void initRef.current(true, false).catch(() => {});
+      }
+    });
+    return () => subscription.remove();
+  }, []);
 
   useEffect(() => {
     if (!loaded || !isFocused || !activeId) return;
