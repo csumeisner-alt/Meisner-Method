@@ -636,7 +636,7 @@ export async function executeLightningRoundOrder(
       await connection.query("ROLLBACK");
       return { ok: false, status: 404, error: "Lightning Round participation was not found." };
     }
-    if (participant.status !== "entered") {
+    if (!["entered", "queued", "rejected"].includes(participant.status)) {
       await connection.query("ROLLBACK");
       return {
         ok: false,
@@ -682,6 +682,35 @@ export async function executeLightningRoundOrder(
     ) {
       await connection.query("ROLLBACK");
       return { ok: false, status: 422, error: "The Lightning Round order is invalid." };
+    }
+    let openingOrder = participant.status !== "entered";
+    if (openingOrder) {
+      const { rows: priorEventFills } = await connection.query(
+        `SELECT id FROM paper_transactions
+         WHERE user_id=$1 AND account_id=$2 AND lightning_round_event_id=$3
+         LIMIT 1 FOR UPDATE`,
+        [args.installationId, participant.account_id, args.eventId],
+      );
+      if (priorEventFills.length > 0) {
+        openingOrder = false;
+        await connection.query(
+          `UPDATE event_arena_lightning_participants
+           SET status='entered',failure_reason=NULL,updated_at=NOW()
+           WHERE event_id=$1 AND installation_id=$2`,
+          [args.eventId, args.installationId],
+        );
+      }
+    }
+    if (
+      openingOrder
+      && (input.orderType !== "market" || input.side !== "buy" || input.intent)
+    ) {
+      await connection.query("ROLLBACK");
+      return {
+        ok: false,
+        status: 409,
+        error: "Your first Lightning Round fill must be a market buy.",
+      };
     }
 
     const { rows: priorRows } = await connection.query(
@@ -835,6 +864,7 @@ export async function executeLightningRoundOrder(
       quotes: { [symbol]: { price: marketPrice! } },
       pendingOrders: pendingOrderResult.rows.map(orderFromRow),
       excludeOrderId: order.id,
+      maxEventPositionFraction: 1,
     });
     if (riskError) {
       await connection.query("ROLLBACK");
@@ -911,7 +941,8 @@ export async function executeLightningRoundOrder(
     );
     await connection.query(
       `UPDATE event_arena_lightning_participants
-       SET updated_at=NOW() WHERE event_id=$1 AND installation_id=$2`,
+       SET status='entered',failure_reason=NULL,updated_at=NOW()
+       WHERE event_id=$1 AND installation_id=$2`,
       [args.eventId, userId],
     );
     const result: LightningRoundOrderResult = {
@@ -1056,6 +1087,7 @@ async function finalizeParticipant(
       account,
       accountPositions: positions,
       quotes: { [order.symbol]: { price: quote } },
+      maxEventPositionFraction: 1,
     });
     if (riskError) {
       await db.query(

@@ -2020,6 +2020,7 @@ export default function PaperScreen() {
               ],
               activeIdRef.current,
             );
+            setLightningEntryFailure('');
             paperOrderFillAlertNotifierRef.current?.({
               orderId: serverFill.order.id,
               symbol: serverFill.order.symbol,
@@ -2082,6 +2083,7 @@ export default function PaperScreen() {
         quotes: newQuotes,
         pendingOrders: updatedOrders,
         excludeOrderId: order.id,
+        ...(matchingLightningEnrollment ? { maxEventPositionFraction: 1 } : {}),
       });
       if (executionRiskError) {
         updatedOrders = updatedOrders.map((item) =>
@@ -3086,6 +3088,7 @@ export default function PaperScreen() {
         quotes: riskQuotes,
         pendingOrders: riskPendingOrders,
         excludeOrderId: args.orderId,
+        ...(lightningEnrollment ? { maxEventPositionFraction: 1 } : {}),
       });
       if (riskError) return { status: 'rejected', message: riskError };
 
@@ -3108,6 +3111,7 @@ export default function PaperScreen() {
           quotes: riskQuotes,
           pendingOrders: currentOrders,
           excludeOrderId: args.orderId,
+          ...(lightningEnrollment ? { maxEventPositionFraction: 1 } : {}),
         });
         if (fillRiskError) return { status: 'rejected', message: fillRiskError };
         const existingPosition = accountPositions.find((position) =>

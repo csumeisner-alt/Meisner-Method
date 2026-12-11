@@ -506,6 +506,16 @@ test('checkRisk — event accounts retain their 40% position cap', () => {
   assert.equal(MAX_EVENT_POSITION_FRACTION, 0.4);
 });
 
+test('checkRisk — Lightning Round allows a single position to use the full account', () => {
+  const account = mkAccount({ id: 'paper-event:lightning-test', cash: 100_000 });
+  const result = checkRisk({
+    side: 'buy', shares: 1_000, orderType: 'market', symbol: 'AAPL',
+    currentPrice: 100, account, accountPositions: [], quotes: {},
+    maxEventPositionFraction: 1,
+  });
+  assert.equal(result, null);
+});
+
 test('checkRisk — event short positions retain their concentration cap', () => {
   const account = mkAccount({ id: 'paper-lightning:test', cash: 100_000 });
   const result = checkRisk({

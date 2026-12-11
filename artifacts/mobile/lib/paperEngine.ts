@@ -452,11 +452,14 @@ export function checkRisk(args: {
   pendingOrders?: PaperOrder[];
   /** Exclude this order while editing it, so it is not double-counted. */
   excludeOrderId?: string;
+  /** Event-only position cap override; Lightning Rounds allow a full-account position. */
+  maxEventPositionFraction?: number;
 }): string | null {
   const {
     side, intent, shares, orderType, limitPrice, stopPrice, trailPct, trailAbs,
     symbol, currentPrice,
     account, accountPositions, quotes, pendingOrders = [], excludeOrderId,
+    maxEventPositionFraction = MAX_EVENT_POSITION_FRACTION,
   } = args;
   const scopedPositions = accountPositions.filter((position) => position.accountId === account.id);
 
@@ -561,9 +564,10 @@ export function checkRisk(args: {
     if (
       isPaperChallengeAccountId(account.id)
       && (existingValue + pendingSymbolValue + shares * estimatedPrice) / Math.max(equity, 1)
-        > MAX_EVENT_POSITION_FRACTION
+        > maxEventPositionFraction
     ) {
-      return `This would put more than 40% of your portfolio in ${symbol} (max 40%).`;
+      const maxPercent = Math.round(maxEventPositionFraction * 100);
+      return `This would put more than ${maxPercent}% of your portfolio in ${symbol} (max ${maxPercent}%).`;
     }
   } else if (intent === 'cover') {
     const pos = scopedPositions.find((position) =>
@@ -610,14 +614,15 @@ export function checkRisk(args: {
         return sum + (Number.isFinite(orderPrice) && orderPrice > 0 ? o.shares * orderPrice : 0);
       }, 0);
     const newPositionValue = existingValue + pendingSymbolValue + cost;
-    const postTradeValue = portfolioValue + cost;
+    const postTradeValue = portfolioValue;
     if (
       isPaperChallengeAccountId(account.id)
       && postTradeValue > 0
-      && newPositionValue / postTradeValue > MAX_EVENT_POSITION_FRACTION
+      && newPositionValue / postTradeValue > maxEventPositionFraction
     ) {
       const pct = ((newPositionValue / postTradeValue) * 100).toFixed(0);
-      return `This would put ${pct}% of your portfolio in ${symbol} (max 40%).`;
+      const maxPercent = Math.round(maxEventPositionFraction * 100);
+      return `This would put ${pct}% of your portfolio in ${symbol} (max ${maxPercent}%).`;
     }
   } else {
     const pos = scopedPositions.find(p => p.symbol === symbol);

@@ -229,6 +229,16 @@ class MemoryDatabase implements LightningExecutionDatabase {
         ),
       };
     }
+    if (sql.includes("SELECT id FROM paper_transactions")
+      && sql.includes("lightning_round_event_id=$3")) {
+      return {
+        rows: state.transactions.filter((transaction) =>
+          transaction.user_id === values[0]
+          && transaction.account_id === values[1]
+          && transaction.lightning_round_event_id === values[2],
+        ).map((transaction) => ({ id: transaction.id })),
+      };
+    }
     if (sql.includes("FROM paper_transactions")
       && sql.includes("lightning_round_event_id=$3")) {
       return {
@@ -519,6 +529,16 @@ class MemoryDatabase implements LightningExecutionDatabase {
       sql.startsWith("UPDATE event_arena_lightning_participants")
       && sql.includes("SET updated_at=NOW()")
     ) {
+      return { rows: [] };
+    }
+    if (
+      sql.startsWith("UPDATE event_arena_lightning_participants")
+      && sql.includes("SET status='entered',failure_reason=NULL")
+    ) {
+      const participant = state.participants.find((row) =>
+        row.event_id === values[0] && row.installation_id === values[1],
+      );
+      if (participant) Object.assign(participant, { status: "entered", failure_reason: null });
       return { rows: [] };
     }
     if (sql.startsWith("DELETE FROM paper_positions")) {
@@ -1105,6 +1125,47 @@ test("active Lightning market fills are server-recorded and safe to retry", asyn
   assert.equal(skippedLimit.ok, false);
   if (!skippedLimit.ok) assert.equal(skippedLimit.status, 409);
   assert.equal(state.orders.some((saved) => saved.id === untriggeredLimit.id), false);
+});
+
+test("a rejected Lightning participant can enter later with a full-account market buy", async () => {
+  const state = seedState();
+  state.participants[0]!.status = "rejected";
+  state.participants[0]!.failure_reason = "The opening order exceeded the position limit.";
+  state.positions = [];
+  state.lots = [];
+  const db = new MemoryDatabase(state);
+  const result = await executeLightningRoundOrder(db, {
+    eventId,
+    installationId,
+    order: {
+      id: "retry-opening-order",
+      accountId,
+      symbol: "ANT",
+      companyName: "ANT",
+      orderType: "market",
+      side: "buy",
+      shares: 1_000,
+      status: "pending",
+      placedAt: new Date(startAt + 60_000).toISOString(),
+    },
+    now: () => startAt + 60_000,
+    fetchPrice: async () => 99.6,
+    makeId: fixedId,
+  });
+
+  assert.equal(result.ok, true, result.ok ? undefined : result.error);
+  if (!result.ok) return;
+  assert.equal(result.order.status, "filled");
+  assert.ok(
+    result.account.cash >= 0 && result.account.cash < 1_000,
+    `expected the order to use nearly all of the $100,000 balance; remaining cash was ${result.account.cash}`,
+  );
+  assert.equal(result.positions.find((position) => position.symbol === "ANT")?.shares, 1_000);
+  assert.equal(state.participants[0]!.status, "entered");
+  assert.equal(state.participants[0]!.failure_reason, null);
+  assert.equal(state.transactions.filter((transaction) =>
+    transaction.lightning_round_event_id === eventId,
+  ).length, 1);
 });
 
 test("Lightning Round scoring is derived only from event-tagged transactions", async () => {
