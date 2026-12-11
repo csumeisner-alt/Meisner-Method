@@ -239,3 +239,17 @@ mtime_ms = 1796523830729
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:58965f84-f5cd-468c-aef9-3a6e5e38a00c/04540e29-df76-486b-878d-04979e459373/adc714ee-098f-43ed-8028-b1f9d2bffa39"
 storage_version_token = "1796523849917191"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "oihPz23Sq_Znre_LE9YYw"
+uri = "file://.local/outputs/afterburner-moon1-buy-entries.chart.html"
+type = "text"
+title = "MOON 1 has 111 buy entries; AFTERBURNER 1 has 44"
+description = "Timeline of all 155 production-ledger BUY entries into SPXL: 44 AFTERBURNER 1 reconstructed audit entries and 111 MOON 1 historical replay entries. Hover over a marker for confirmation date, signal source, trigger, and recorded model-price context."
+logical_id = "86e922da-6d8c-4131-9e65-6dd34aaebbec"
+content_hash = "sha256:ad89dfd7fe1c5e2dd82684e50ca85d34e6c78ef017ec07e17ecd38902831b5df"
+size = 68531
+mtime_ms = 1797024384152
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:58965f84-f5cd-468c-aef9-3a6e5e38a00c/86e922da-6d8c-4131-9e65-6dd34aaebbec/d232be38-fcd3-4aa0-b141-90474b39b1c6"
+storage_version_token = "1797024384638589"
+content_type = "text/html;profile=replit-chart"
