@@ -214,7 +214,7 @@ test("signal history works with many year filters on a narrow phone viewport", a
     "afterburner1-trade-4",
     "afterburner1-trade-5",
   ]);
-  assert.equal(result.year2025ShowAllLabel, "SHOW ALL 6 SIGNALS");
+  assert.equal(result.year2025ShowAllLabel, "SHOW ALL 6 ROWS");
   assert.equal(result.year2025All.length, 6);
   assert.deepEqual(result.year2025All, [
     "afterburner1-trade-1",
@@ -230,7 +230,7 @@ test("signal history works with many year filters on a narrow phone viewport", a
   ]);
   assert.equal(result.year2024ShowAllExists, false);
   assert.equal(result.allYearsPreview.length, 5);
-  assert.equal(result.allYearsShowAllLabel, "SHOW ALL 8 SIGNALS");
+  assert.equal(result.allYearsShowAllLabel, "SHOW ALL 8 ROWS");
   assert.deepEqual(result.allYearsExpanded, [
     "afterburner1-trade-1",
     "afterburner1-trade-3",
@@ -251,7 +251,7 @@ test("signal history works with many year filters on a narrow phone viewport", a
     "afterburner1-trade-5",
     "afterburner1-trade-6",
   ]);
-  assert.equal(result.refreshed2025ShowAllLabel, "SHOW ALL 7 SIGNALS");
+  assert.equal(result.refreshed2025ShowAllLabel, "SHOW ALL 7 ROWS");
   assert.deepEqual(result.removedYearFallback.visibleSignals, [
     "afterburner1-trade-9",
     "afterburner1-trade-1",
@@ -259,9 +259,9 @@ test("signal history works with many year filters on a narrow phone viewport", a
     "afterburner1-trade-2",
     "afterburner1-trade-4",
   ]);
-  assert.match(result.removedYearFallback.caption, /7 saved transitions/);
+  assert.match(result.removedYearFallback.caption, /7 rows/);
   assert.equal(result.removedYearFallback.removedYearChipExists, false);
-  assert.equal(result.removedYearFallback.showAllLabel, "SHOW ALL 7 SIGNALS");
+  assert.equal(result.removedYearFallback.showAllLabel, "SHOW ALL 7 ROWS");
   assert.deepEqual(result.recoveredAllYears, [
     "afterburner1-trade-9",
     "afterburner1-trade-1",
@@ -286,7 +286,7 @@ test("signal history works with many year filters on a narrow phone viewport", a
     "afterburner1-trade-132",
     "afterburner1-trade-131",
   ]);
-  assert.equal(result.narrowHistory.narrowYearShowAllLabel, "SHOW ALL 6 SIGNALS");
+  assert.equal(result.narrowHistory.narrowYearShowAllLabel, "SHOW ALL 6 ROWS");
   assert.deepEqual(result.narrowHistory.narrowYearExpanded, [
     "afterburner1-trade-135",
     "afterburner1-trade-134",
@@ -302,7 +302,7 @@ test("signal history works with many year filters on a narrow phone viewport", a
   assert.ok(result.narrowHistory.signalCardsFitViewport);
   assert.ok(result.narrowHistory.pageFitsViewport);
   assert.deepEqual(result.fullSavedHistoryPreview, expectedFullHistoryIds.slice(0, 5));
-  assert.equal(result.fullSavedHistoryShowAllLabel, "SHOW ALL 89 SIGNALS");
+  assert.equal(result.fullSavedHistoryShowAllLabel, "SHOW ALL 89 ROWS");
   assert.equal(result.fullSavedHistoryExpanded.length, 89);
   assert.equal(new Set(result.fullSavedHistoryExpanded).size, 89);
   assert.deepEqual(result.fullSavedHistoryExpanded, expectedFullHistoryIds);

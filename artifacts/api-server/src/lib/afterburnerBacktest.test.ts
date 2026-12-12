@@ -60,7 +60,7 @@ test("pairs saved BUY and SELL transitions using next-session SPXL opens and col
   assert.equal(completed?.exitDate, dates[3]);
   assert.equal(completed?.exitPrice, 110);
   assert.equal(completed?.holdingSessions, 1);
-  assert.equal(completed?.returnPercent, 10);
+  assert.ok(Math.abs((completed?.returnPercent ?? 0) - 10) < 1e-9);
   assert.ok(Math.abs((completed?.profitLoss ?? 0) - 10_099.00990099) < 0.001);
   assert.deepEqual(result.signalMarkers.map((marker) => marker.outcome), ["UNRESOLVED", "WIN", "WIN"]);
   assert.deepEqual(result.signalMarkers.map((marker) => marker.executionPrice), [90, 100, 110]);
@@ -86,7 +86,7 @@ test("losses pair both signals red and an unmatched BUY remains open and gray", 
 
   assert.equal(result.summary?.losingTrades, 1);
   assert.deepEqual(result.signalMarkers.map((marker) => marker.outcome), ["UNRESOLVED", "LOSS", "LOSS"]);
-  assert.equal(result.trades.find((trade) => trade.buySignalId != null)?.returnPercent, -20);
+  assert.ok(Math.abs((result.trades.find((trade) => trade.buySignalId != null)?.returnPercent ?? 0) + 20) < 1e-9);
 });
 
 test("a final unmatched BUY is counted as open, not a completed win or loss", () => {

@@ -115,9 +115,10 @@ test("zoom is bounded and anchored and never changes source data", () => {
 
 test("horizontal panning moves through history without changing zoom scale", () => {
   const window = rangeWindow(ordered, "1Y")!;
-  const moved = panChartWindow(window, -40, 300, all);
-  assert.ok(moved.start > window.start);
-  assert.equal(moved.end - moved.start, window.end - window.start);
+  const back = panChartWindow(window, 40, 300, all);
+  assert.ok(back.start < window.start);
+  assert.equal(back.end - back.start, window.end - window.start);
+  assert.deepEqual(panChartWindow(back, -10_000, 300, all), window);
   assert.deepEqual(panChartWindow(all, -10_000, 300, all), all);
   assert.deepEqual(panChartWindow(window, 10_000, 300, all), {
     start: all.start,
@@ -126,14 +127,15 @@ test("horizontal panning moves through history without changing zoom scale", () 
 });
 
 test("changing a time preset keeps an in-range selected date at the same horizontal position", () => {
-  const previous = rangeWindow(ordered, "1Y")!;
-  const anchor = sessionTime("2026-06-01");
+  const previous = { start: sessionTime("2019-01-01"), end: sessionTime("2020-01-01") };
+  const anchor = sessionTime("2019-07-01");
   const oldRatio = (anchor - previous.start) / (previous.end - previous.start);
   const next = rangeWindowPreservingAnchor(ordered, "3Y", anchor, previous)!;
   assert.ok(next.start <= anchor && anchor <= next.end);
   const nextRatio = (anchor - next.start) / (next.end - next.start);
   assert.ok(Math.abs(nextRatio - oldRatio) < 0.01);
-  assert.equal(next.end - next.start, rangeWindow(ordered, "3Y")!.end - rangeWindow(ordered, "3Y")!.start);
+  const preset = rangeWindow(ordered, "3Y")!;
+  assert.equal(next.end - next.start, preset.end - preset.start);
 });
 
 test("trade filters use paired outcomes and keep unresolved signals in the open filter", () => {

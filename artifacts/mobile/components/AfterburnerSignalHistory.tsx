@@ -45,7 +45,7 @@ export function AfterburnerSignalHistory({
       transactionCost: 0,
     }));
   }, [backtest, signals]);
-  const newestFirst = useMemo(() => rows.sort((a, b) => {
+  const newestFirst = useMemo(() => [...rows].sort((a, b) => {
     const left = a.exitDate ?? a.entryDate ?? "";
     const right = b.exitDate ?? b.entryDate ?? "";
     return right.localeCompare(left) || (b.tradeNumber ?? 0) - (a.tradeNumber ?? 0);
@@ -215,7 +215,7 @@ const styles = StyleSheet.create({
   headingCopy: { flex: 1, gap: 3 },
   sectionTitle: { fontSize: 11, letterSpacing: 0.7 },
   caption: { fontSize: 10, lineHeight: 14 },
-  yearFilters: { flexDirection: "row", gap: 7, paddingVertical: 1 },
+  yearFilters: { flexDirection: "row", gap: 7, paddingVertical: 1, paddingRight: 2 },
   yearChip: { minHeight: 30, borderWidth: 1, borderRadius: 15, alignItems: "center", justifyContent: "center", paddingHorizontal: 11 },
   yearText: { fontSize: 10 },
   empty: { fontSize: 11, lineHeight: 16, paddingVertical: 8 },

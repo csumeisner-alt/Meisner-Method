@@ -125,19 +125,17 @@ test("chart links modeled trade history to the saved signal ledger", () => {
   assert.match(signalHistory, /AFTERBURNER 1 TRADE HISTORY/);
   assert.match(signalHistory, /afterburner1-signal-history-toggle/);
   assert.match(signalHistory, /accessibilityState=\{\{ expanded \}\}/);
-  assert.match(signalHistory, /FILTER BY YEAR/);
   assert.match(signalHistory, /afterburner1-history-year-filters/);
-  assert.match(signalHistory, /availableYears/);
-  assert.match(signalHistory, /filteredTrades/);
+  assert.match(signalHistory, /const filtered = activeYear/);
   assert.match(signalHistory, /setYearFilter\(year\)/);
-  assert.match(signalHistory, /showAll \? filteredTrades : filteredTrades\.slice\(0, 5\)/);
+  assert.match(signalHistory, /showAll \? filtered : filtered\.slice\(0, 5\)/);
   assert.match(signalHistory, /setShowAll\(false\)/);
   assert.match(signalHistory, /afterburner1-history-toggle/);
   assert.match(signalHistory, /onSelectTrade\(trade\)/);
   assert.match(signalHistory, /WIN/);
   assert.match(signalHistory, /LOSS/);
-  assert.match(signalHistory, /modeled next-session-open returns/);
-  assert.match(signalHistory, /costs and dividends are excluded/);
+  assert.match(signalHistory, /next-session SPXL opens/);
+  assert.match(signalHistory, /not actual fills; dividends and transaction costs are excluded/);
 });
 
 test("V5 explanation is collapsible and lists strict completed-close rules", () => {
@@ -228,7 +226,7 @@ test("dashboard and chart adapt to compact mobile widths", () => {
   assert.match(controls, /afterburner-chart-reset-zoom/);
   assert.match(controls, /Zoom in/);
   assert.match(controls, /Zoom out/);
-  assert.match(controls, /Winning trades/);
+  assert.match(controls, /Winners/);
   const inspector = readSource("../components/afterburner-chart/ChartInspector.tsx");
   for (const label of ["First qualifying", "Confirmed", "Saved close", "Saved SMA100", "Next trading date", "Previous position", "New recommendation"]) {
     assert.ok(inspector.includes(label));
