@@ -25,13 +25,14 @@ import {
   type AfterburnerDailyChartPoint,
   type AfterburnerSignalHistoryEntry,
   type AfterburnerStrategyStatus,
+  type AfterburnerBacktest,
   type OperationFastAndFuriousDashboard,
 } from '@workspace/api-client-react';
 import { useColors } from '@/hooks/useColors';
 import { AmericanSteelBackground } from '@/components/AmericanSteelBackground';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { getInstallationId } from '@/lib/installation';
-import { AfterburnerStrategyChart } from '@/components/AfterburnerStrategyChart';
+import { AfterburnerStrategyChart, type AfterburnerStrategyChartHandle } from '@/components/AfterburnerStrategyChart';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useApi } from '@/hooks/useApi';
 
@@ -54,6 +55,17 @@ type PendingUnlockUiTiming = UnlockTimingContext & {
 };
 
 type StrategyId = 'afterburner1' | 'moon1';
+
+const EMPTY_AFTERBURNER_BACKTEST: AfterburnerBacktest = {
+  status: 'unavailable',
+  startingCapital: 100_000,
+  sourceLabel: 'Validated historical daily opens',
+  costLabel: 'Transaction costs excluded',
+  latestPriceSession: null,
+  summary: null,
+  trades: [],
+  signalMarkers: [],
+};
 
 const STRATEGIES: { id: StrategyId; label: string; subtitle: string }[] = [
   { id: 'afterburner1', label: 'AFTERBURNER 1', subtitle: 'V5 · VOO 100-day trend strategy' },
@@ -129,6 +141,8 @@ export default function OperationFastAndFuriousScreen() {
   const [chartStatus, setChartStatus] = useState<OperationFastAndFuriousDashboard['chartStatus']>('unavailable');
   const [chartPoints, setChartPoints] = useState<AfterburnerDailyChartPoint[]>([]);
   const [signalHistory, setSignalHistory] = useState<AfterburnerSignalHistoryEntry[]>([]);
+  const [backtest, setBacktest] = useState<AfterburnerBacktest>(EMPTY_AFTERBURNER_BACKTEST);
+  const chartRef = useRef<AfterburnerStrategyChartHandle>(null);
   const [moon1Dashboard, setMoon1Dashboard] = useState<Moon1Dashboard | null>(null);
   const [moon1Loading, setMoon1Loading] = useState(false);
   const [moon1Error, setMoon1Error] = useState('');
@@ -233,6 +247,7 @@ export default function OperationFastAndFuriousScreen() {
       setChartStatus(response.chartStatus);
       setChartPoints(response.chartPoints);
       setSignalHistory(response.signalHistory);
+      setBacktest(response.backtest);
       if (notificationMutationVersionRef.current === notificationVersion) {
         setNotificationPreferences(response.notificationPreferences);
         setNotificationPreferencesStatus(response.notificationPreferencesStatus);
@@ -285,7 +300,10 @@ export default function OperationFastAndFuriousScreen() {
       } : null);
       setChartStatus('unavailable');
       setChartPoints([]);
-      if (status === 401) setSignalHistory([]);
+      if (status === 401) {
+        setSignalHistory([]);
+        setBacktest(EMPTY_AFTERBURNER_BACKTEST);
+      }
       setCheckedAt(null);
       if (status === 401) setAuthorized(false);
       return false;
@@ -502,6 +520,7 @@ export default function OperationFastAndFuriousScreen() {
     setChartStatus('unavailable');
     setChartPoints([]);
     setSignalHistory([]);
+    setBacktest(EMPTY_AFTERBURNER_BACKTEST);
     setMoon1Dashboard(null);
     setMoon1Error('');
     setMoon1NotificationError('');
@@ -921,29 +940,32 @@ export default function OperationFastAndFuriousScreen() {
               />
             </View>
 
-            <View style={[styles.panel, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={[styles.panel, styles.chartPanel, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <View style={styles.panelHeading}>
                 <View>
                   <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>VOO STRATEGY CHART</Text>
-                  <Text style={[styles.sectionCaption, { color: colors.mutedForeground }]}>Saved strategy closes · rolling SMA100</Text>
+                  <Text style={[styles.sectionCaption, { color: colors.mutedForeground }]}>Daily VOO closes · SMA100 · modeled SPXL executions</Text>
                 </View>
               </View>
               <AfterburnerStrategyChart
-                width={contentWidth - 34}
+                ref={chartRef}
+                width={contentWidth - 20}
                 points={chartPoints}
                 signals={signalHistory}
+                backtest={backtest}
                 status={chartStatus}
                 colors={colors}
               />
               <Text style={[styles.chartCaption, { color: colors.mutedForeground }]}>
-                BUY and SELL markers come from the saved signal ledger. The SMA uses the historical baseline followed by saved 3:00 p.m. Central cutoff prices—not continuously changing quotes.
+                Markers use modeled next-session SPXL opens; both markers in a completed round trip share its result. Prices are not recorded fills; dividends and transaction costs are excluded.
               </Text>
             </View>
 
             <AfterburnerSignalHistory
               signals={signalHistory}
+              backtest={backtest}
               colors={colors}
-              formatSessionDate={formatSessionDate}
+              onSelectTrade={(trade) => chartRef.current?.focusTrade(trade)}
             />
 
             <StrategyRules colors={colors} />
@@ -1428,6 +1450,7 @@ const styles = StyleSheet.create({
   metricValueMultiLine: { fontSize: 15, lineHeight: 19 },
   metricDetail: { fontSize: 10, lineHeight: 14 },
   panel: { width: '100%', maxWidth: 720, borderWidth: 1, borderRadius: 17, padding: 15, gap: 14 },
+  chartPanel: { paddingHorizontal: 8, paddingVertical: 10, gap: 8 },
   panelHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 9 },
   rangeTag: { fontSize: 9, letterSpacing: 0.9, fontFamily: 'Inter_700Bold' },
   chartCaption: { fontSize: 10, lineHeight: 15 },

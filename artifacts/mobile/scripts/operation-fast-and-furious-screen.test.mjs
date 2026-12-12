@@ -116,27 +116,28 @@ test("dashboard prioritizes the verified shared position and separates live quot
   assert.match(screen, /setQuotes\(\[\]\);[\s\S]*?setStrategy\(null\);[\s\S]*?setChartPoints\(\[\]\)/);
 });
 
-test("chart and signal history use saved daily signals and clearly label reconstructed records", () => {
+test("chart links modeled trade history to the saved signal ledger", () => {
   assert.match(screen, /AfterburnerStrategyChart/);
   assert.match(screen, /chartStatus === 'available'/);
   assert.match(screen, /<AfterburnerSignalHistory/);
-  assert.match(signalHistory, /AFTERBURNER 1 SIGNAL HISTORY/);
+  assert.match(screen, /setBacktest\(response\.backtest\)/);
+  assert.match(screen, /modeled next-session SPXL opens/);
+  assert.match(signalHistory, /AFTERBURNER 1 TRADE HISTORY/);
   assert.match(signalHistory, /afterburner1-signal-history-toggle/);
   assert.match(signalHistory, /accessibilityState=\{\{ expanded \}\}/);
   assert.match(signalHistory, /FILTER BY YEAR/);
   assert.match(signalHistory, /afterburner1-history-year-filters/);
   assert.match(signalHistory, /availableYears/);
-  assert.match(signalHistory, /filteredSignals/);
+  assert.match(signalHistory, /filteredTrades/);
   assert.match(signalHistory, /setYearFilter\(year\)/);
-  assert.match(signalHistory, /showAll \? filteredSignals : filteredSignals\.slice\(0, 5\)/);
+  assert.match(signalHistory, /showAll \? filteredTrades : filteredTrades\.slice\(0, 5\)/);
   assert.match(signalHistory, /setShowAll\(false\)/);
   assert.match(signalHistory, /afterburner1-history-toggle/);
-  assert.match(signalHistory, /firstQualifyingSession/);
-  assert.match(signalHistory, /confirmationSession/);
-  assert.match(signalHistory, /executionSession/);
-  assert.match(signalHistory, /RECONSTRUCTED AUDIT/);
-  assert.match(signalHistory, /LIVE WORKER/);
-  assert.match(signalHistory, /not live notifications or executed trades/);
+  assert.match(signalHistory, /onSelectTrade\(trade\)/);
+  assert.match(signalHistory, /WIN/);
+  assert.match(signalHistory, /LOSS/);
+  assert.match(signalHistory, /modeled next-session-open returns/);
+  assert.match(signalHistory, /costs and dividends are excluded/);
 });
 
 test("V5 explanation is collapsible and lists strict completed-close rules", () => {
@@ -203,16 +204,18 @@ test("dashboard and chart adapt to compact mobile widths", () => {
   assert.match(screen, /metricValueMultiLine/);
   const chart = readSource("../components/AfterburnerStrategyChart.tsx");
   assert.match(chart, /buildChartGeometry/);
+  assert.match(chart, /buildTradeMarkerGeometry/);
+  assert.match(chart, /onTouchStart/);
+  assert.match(chart, /onTouchEnd/);
+  assert.match(chart, /focusTrade/);
+  assert.match(chart, /lastTapAt/);
   assert.doesNotMatch(chart, /spreadSignalMarkers|displayY/);
-  assert.match(chart, /sessionTime\(selection\.signal\.confirmationSession\)/);
   assert.match(chart, /useState<ChartRange>\("1Y"\)/);
   assert.match(chart, /PanResponder\.create/);
   assert.match(chart, /onStartShouldSetPanResponder: \(\) => false/);
-  assert.match(chart, /onMoveShouldSetPanResponder: \(_e, g\) => Math\.abs\(g\.dx\) > 6/);
+  assert.match(chart, /Math\.abs\(gesture\.dx\) > 6/);
   assert.match(chart, /getBoundingClientRect/);
   assert.match(chart, /viewport\?\.scrollY/);
-  assert.match(chart, /signalsOnDate\(ledger, selPoint\.sessionDate\)/);
-  assert.match(chart, /savedPositionAt\(ledger, selPoint\.sessionDate\)/);
   assert.match(chart, /afterburner-chart-stale/);
   assert.match(chart, /afterburner1-chart-checking/);
   assert.match(chart, /afterburner1-chart-unavailable/);
@@ -222,6 +225,10 @@ test("dashboard and chart adapt to compact mobile widths", () => {
   assert.match(readSource("../lib/afterburnerChartModel.ts"), /CHART_RANGES = \["1Y", "3Y", "5Y", "ALL"\]/);
   assert.match(controls, /afterburner-chart-toggle-\$\{it\.key\}/);
   assert.match(controls, /Show full history/);
+  assert.match(controls, /afterburner-chart-reset-zoom/);
+  assert.match(controls, /Zoom in/);
+  assert.match(controls, /Zoom out/);
+  assert.match(controls, /Winning trades/);
   const inspector = readSource("../components/afterburner-chart/ChartInspector.tsx");
   for (const label of ["First qualifying", "Confirmed", "Saved close", "Saved SMA100", "Next trading date", "Previous position", "New recommendation"]) {
     assert.ok(inspector.includes(label));

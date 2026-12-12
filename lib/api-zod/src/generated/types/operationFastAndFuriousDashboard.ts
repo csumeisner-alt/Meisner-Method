@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AfterburnerBacktest } from './afterburnerBacktest';
 import type { AfterburnerDailyChartPoint } from './afterburnerDailyChartPoint';
 import type { AfterburnerNotificationPreferences } from './afterburnerNotificationPreferences';
 import type { AfterburnerSignalHistoryEntry } from './afterburnerSignalHistoryEntry';
@@ -23,6 +24,7 @@ export interface OperationFastAndFuriousDashboard {
   chartStatus: OperationFastAndFuriousDashboardChartStatus;
   chartPoints: AfterburnerDailyChartPoint[];
   signalHistory: AfterburnerSignalHistoryEntry[];
+  backtest: AfterburnerBacktest;
   notificationPreferences: AfterburnerNotificationPreferences;
   notificationPreferencesStatus: OperationFastAndFuriousDashboardNotificationPreferencesStatus;
 }

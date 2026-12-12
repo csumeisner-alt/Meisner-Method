@@ -2382,6 +2382,35 @@ export const getOperationFastAndFuriousDashboardResponseSignalHistoryItemClosePr
 
 export const getOperationFastAndFuriousDashboardResponseSignalHistoryItemSma100ExclusiveMin = 0;
 
+export const getOperationFastAndFuriousDashboardResponseBacktestStartingCapitalExclusiveMin = 0;
+
+export const getOperationFastAndFuriousDashboardResponseBacktestSummaryOneTotalCompletedTradesMin = 0;
+
+export const getOperationFastAndFuriousDashboardResponseBacktestSummaryOneWinningTradesMin = 0;
+
+export const getOperationFastAndFuriousDashboardResponseBacktestSummaryOneLosingTradesMin = 0;
+
+export const getOperationFastAndFuriousDashboardResponseBacktestSummaryOneFlatTradesMin = 0;
+
+export const getOperationFastAndFuriousDashboardResponseBacktestSummaryOneCurrentOpenPositionOneEntryPriceExclusiveMin = 0;
+
+export const getOperationFastAndFuriousDashboardResponseBacktestSummaryOneCurrentOpenPositionOneCurrentPriceExclusiveMin = 0;
+
+
+
+
+export const getOperationFastAndFuriousDashboardResponseBacktestTradesItemEntryPriceExclusiveMin = 0;
+
+export const getOperationFastAndFuriousDashboardResponseBacktestTradesItemExitPriceExclusiveMin = 0;
+
+export const getOperationFastAndFuriousDashboardResponseBacktestTradesItemHoldingSessionsMin = 0;
+
+export const getOperationFastAndFuriousDashboardResponseBacktestTradesItemTransactionCostMin = 0;
+
+
+export const getOperationFastAndFuriousDashboardResponseBacktestSignalMarkersItemExecutionPriceExclusiveMin = 0;
+
+
 
 
 export const GetOperationFastAndFuriousDashboardResponse = zod.object({
@@ -2446,6 +2475,55 @@ export const GetOperationFastAndFuriousDashboardResponse = zod.object({
   "source": zod.enum(['reconstructed_audit', 'live_worker']),
   "createdAt": zod.coerce.date()
 })),
+  "backtest": zod.object({
+  "status": zod.enum(['available', 'unavailable']),
+  "startingCapital": zod.number().gt(getOperationFastAndFuriousDashboardResponseBacktestStartingCapitalExclusiveMin),
+  "sourceLabel": zod.string(),
+  "costLabel": zod.string(),
+  "latestPriceSession": zod.coerce.date().nullable(),
+  "summary": zod.object({
+  "totalCompletedTrades": zod.number().min(getOperationFastAndFuriousDashboardResponseBacktestSummaryOneTotalCompletedTradesMin),
+  "winningTrades": zod.number().min(getOperationFastAndFuriousDashboardResponseBacktestSummaryOneWinningTradesMin),
+  "losingTrades": zod.number().min(getOperationFastAndFuriousDashboardResponseBacktestSummaryOneLosingTradesMin),
+  "flatTrades": zod.number().min(getOperationFastAndFuriousDashboardResponseBacktestSummaryOneFlatTradesMin),
+  "winRatePercent": zod.number().nullable(),
+  "averageWinningReturnPercent": zod.number().nullable(),
+  "averageLosingReturnPercent": zod.number().nullable(),
+  "totalRealizedReturnPercent": zod.number(),
+  "totalRealizedProfitLoss": zod.number(),
+  "currentOpenPosition": zod.object({
+  "position": zod.enum(['VOO', 'SPXL']),
+  "openedAt": zod.coerce.date(),
+  "entryPrice": zod.number().gt(getOperationFastAndFuriousDashboardResponseBacktestSummaryOneCurrentOpenPositionOneEntryPriceExclusiveMin),
+  "asOfSession": zod.coerce.date(),
+  "currentPrice": zod.number().gt(getOperationFastAndFuriousDashboardResponseBacktestSummaryOneCurrentOpenPositionOneCurrentPriceExclusiveMin),
+  "unrealizedReturnPercent": zod.number(),
+  "unrealizedProfitLoss": zod.number()
+}).nullable()
+}).nullable(),
+  "trades": zod.array(zod.object({
+  "tradeNumber": zod.number().min(1).nullable(),
+  "outcome": zod.enum(['WIN', 'LOSS', 'OPEN', 'UNRESOLVED']),
+  "buySignalId": zod.number().min(1).nullable(),
+  "sellSignalId": zod.number().min(1).nullable(),
+  "entryDate": zod.coerce.date().nullable(),
+  "entryPrice": zod.number().gt(getOperationFastAndFuriousDashboardResponseBacktestTradesItemEntryPriceExclusiveMin).nullable(),
+  "exitDate": zod.coerce.date().nullable(),
+  "exitPrice": zod.number().gt(getOperationFastAndFuriousDashboardResponseBacktestTradesItemExitPriceExclusiveMin).nullable(),
+  "holdingSessions": zod.number().min(getOperationFastAndFuriousDashboardResponseBacktestTradesItemHoldingSessionsMin).nullable(),
+  "returnPercent": zod.number().nullable(),
+  "profitLoss": zod.number().nullable(),
+  "transactionCost": zod.number().min(getOperationFastAndFuriousDashboardResponseBacktestTradesItemTransactionCostMin)
+})),
+  "signalMarkers": zod.array(zod.object({
+  "signalId": zod.number().min(1),
+  "type": zod.enum(['BUY', 'SELL']),
+  "executionSession": zod.coerce.date(),
+  "executionPrice": zod.number().gt(getOperationFastAndFuriousDashboardResponseBacktestSignalMarkersItemExecutionPriceExclusiveMin).nullable(),
+  "outcome": zod.enum(['WIN', 'LOSS', 'OPEN', 'UNRESOLVED']),
+  "tradeNumber": zod.number().min(1).nullable()
+}))
+}),
   "notificationPreferences": zod.object({
   "signalsEnabled": zod.boolean(),
   "healthEnabled": zod.boolean()

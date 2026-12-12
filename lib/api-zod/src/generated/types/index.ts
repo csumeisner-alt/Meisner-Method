@@ -6,6 +6,16 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './afterburnerBacktest';
+export * from './afterburnerBacktestOpenPosition';
+export * from './afterburnerBacktestOpenPositionPosition';
+export * from './afterburnerBacktestSignalMarker';
+export * from './afterburnerBacktestSignalMarkerOutcome';
+export * from './afterburnerBacktestSignalMarkerType';
+export * from './afterburnerBacktestStatus';
+export * from './afterburnerBacktestSummary';
+export * from './afterburnerBacktestTrade';
+export * from './afterburnerBacktestTradeOutcome';
 export * from './afterburnerDailyChartPoint';
 export * from './afterburnerManualInitializationRequest';
 export * from './afterburnerManualInitializationRequestInitialPosition';

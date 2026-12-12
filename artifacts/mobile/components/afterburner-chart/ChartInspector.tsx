@@ -1,6 +1,7 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import type { AfterburnerBacktestTrade } from "@workspace/api-client-react";
 import type { ChartPoint, PositionedSignal } from "@/lib/afterburnerChartModel";
 import { fmt2, fmtDate, fmtDateTime, type ChartPalette, type LedgerSignal } from "./types";
 
@@ -62,6 +63,51 @@ export function SignalDetailPanel({ signal, colors, onClose }: { signal: LedgerS
   );
 }
 
+export function TradeDetailPanel({ trade, colors, onClose }: {
+  trade: AfterburnerBacktestTrade;
+  colors: ChartPalette;
+  onClose: () => void;
+}) {
+  const outcomeColor = trade.outcome === "WIN" ? colors.buyColor
+    : trade.outcome === "LOSS" ? colors.sellColor : colors.mutedForeground;
+  const outcomeTitle = trade.outcome === "UNRESOLVED" && trade.tradeNumber == null
+    ? "UNRESOLVED SIGNAL"
+    : trade.outcome;
+  return (
+    <View testID="afterburner-chart-trade-detail" style={[s.panel, { borderColor: outcomeColor, backgroundColor: colors.muted }]}>
+      <View style={s.head}>
+        <View style={s.tradeTitleRow}>
+          <Text style={[s.title, { color: colors.foreground }]}>
+            {trade.tradeNumber == null ? "Unpaired signal" : `Trade #${trade.tradeNumber}`}
+          </Text>
+          <Text testID="afterburner-chart-trade-outcome" style={[s.outcome, { color: outcomeColor }]}>
+            {outcomeTitle}
+          </Text>
+        </View>
+        <Pressable testID="afterburner-chart-trade-detail-close" accessibilityRole="button"
+          accessibilityLabel="Close trade details" onPress={onClose} hitSlop={8}>
+          <Feather name="x" size={14} color={colors.mutedForeground} />
+        </Pressable>
+      </View>
+      <View style={s.grid}>
+        <Cell label="BUY SPXL · OPEN" value={`${fmtDate(trade.entryDate ?? undefined)} · ${fmt2(trade.entryPrice ?? undefined)}`} colors={colors} />
+        <Cell label="SELL SPXL · OPEN" value={`${fmtDate(trade.exitDate ?? undefined)} · ${fmt2(trade.exitPrice ?? undefined)}`} colors={colors} />
+        <Cell label="HOLDING" value={trade.holdingSessions == null ? "--" : `${trade.holdingSessions} sessions`} colors={colors} />
+        <Cell label="RETURN" value={formatSignedPercent(trade.returnPercent)} colors={colors} valueColor={outcomeColor} />
+        <Cell label="MODELED P/L" value={formatSignedMoney(trade.profitLoss)} colors={colors} valueColor={outcomeColor} />
+        <Cell label="COSTS" value={trade.transactionCost === 0 ? "$0.00 · excluded" : fmt2(trade.transactionCost)} colors={colors} />
+      </View>
+      <Text style={[s.note, { color: colors.mutedForeground }]}>
+        {trade.buySignalId == null
+          ? "This SELL has no matching BUY in the saved signal history, so it is not scored."
+          : trade.outcome === "OPEN"
+            ? "No matching SELL is recorded yet. This position is not scored as a win or loss."
+            : "Modeled from next-session SPXL opens; this is not a recorded fill."}
+      </Text>
+    </View>
+  );
+}
+
 export function ClusterPanel({ members, colors, onSelect, onClose }: {
   members: PositionedSignal<LedgerSignal>[]; colors: ChartPalette; onSelect: (s: LedgerSignal) => void; onClose: () => void;
 }) {
@@ -106,7 +152,9 @@ function Cell({ label, value, colors, valueColor }: { label: string; value: stri
 const s = StyleSheet.create({
   panel: { marginTop: 8, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, padding: 10 },
   head: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6, gap: 8 },
+  tradeTitleRow: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8 },
   title: { fontFamily: "Inter_600SemiBold", fontSize: 13, flexShrink: 1 },
+  outcome: { fontFamily: "Inter_700Bold", fontSize: 10, letterSpacing: 0.4 },
   grid: { flexDirection: "row", flexWrap: "wrap", rowGap: 6 },
   cell: { width: "50%", paddingRight: 6 },
   label: { fontFamily: "Inter_500Medium", fontSize: 10, letterSpacing: 0.3, textTransform: "uppercase" },
@@ -120,3 +168,13 @@ const s = StyleSheet.create({
   ledgerVal: { fontFamily: "Inter_500Medium", fontSize: 12, fontVariant: ["tabular-nums"] },
   tri: { width: 0, height: 0, borderLeftWidth: 4.5, borderRightWidth: 4.5, borderLeftColor: "transparent", borderRightColor: "transparent" },
 });
+
+function formatSignedPercent(value: number | null) {
+  if (value == null || !Number.isFinite(value)) return "--";
+  return `${value > 0 ? "+" : ""}${value.toFixed(2)}%`;
+}
+
+function formatSignedMoney(value: number | null) {
+  if (value == null || !Number.isFinite(value)) return "--";
+  return `${value > 0 ? "+" : value < 0 ? "−" : ""}$${Math.abs(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}

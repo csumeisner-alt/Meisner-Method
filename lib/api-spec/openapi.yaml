@@ -3557,6 +3557,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AfterburnerSignalHistoryEntry"
+        backtest:
+          $ref: "#/components/schemas/AfterburnerBacktest"
         notificationPreferences:
           $ref: "#/components/schemas/AfterburnerNotificationPreferences"
         notificationPreferencesStatus:
@@ -3568,6 +3570,7 @@ components:
         - chartStatus
         - chartPoints
         - signalHistory
+        - backtest
         - notificationPreferences
         - notificationPreferencesStatus
 
@@ -3797,6 +3800,191 @@ components:
         - executionAt
         - source
         - createdAt
+
+    AfterburnerBacktest:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [available, unavailable]
+        startingCapital:
+          type: number
+          exclusiveMinimum: 0
+        sourceLabel:
+          type: string
+        costLabel:
+          type: string
+        latestPriceSession:
+          type: string
+          format: date
+          nullable: true
+        summary:
+          allOf:
+            - $ref: "#/components/schemas/AfterburnerBacktestSummary"
+          nullable: true
+        trades:
+          type: array
+          items:
+            $ref: "#/components/schemas/AfterburnerBacktestTrade"
+        signalMarkers:
+          type: array
+          items:
+            $ref: "#/components/schemas/AfterburnerBacktestSignalMarker"
+      required: [status, startingCapital, sourceLabel, costLabel, latestPriceSession, summary, trades, signalMarkers]
+
+    AfterburnerBacktestSummary:
+      type: object
+      properties:
+        totalCompletedTrades:
+          type: integer
+          minimum: 0
+        winningTrades:
+          type: integer
+          minimum: 0
+        losingTrades:
+          type: integer
+          minimum: 0
+        flatTrades:
+          type: integer
+          minimum: 0
+        winRatePercent:
+          type: number
+          nullable: true
+        averageWinningReturnPercent:
+          type: number
+          nullable: true
+        averageLosingReturnPercent:
+          type: number
+          nullable: true
+        totalRealizedReturnPercent:
+          type: number
+        totalRealizedProfitLoss:
+          type: number
+        currentOpenPosition:
+          allOf:
+            - $ref: "#/components/schemas/AfterburnerBacktestOpenPosition"
+          nullable: true
+      required:
+        - totalCompletedTrades
+        - winningTrades
+        - losingTrades
+        - flatTrades
+        - winRatePercent
+        - averageWinningReturnPercent
+        - averageLosingReturnPercent
+        - totalRealizedReturnPercent
+        - totalRealizedProfitLoss
+        - currentOpenPosition
+
+    AfterburnerBacktestOpenPosition:
+      type: object
+      properties:
+        position:
+          type: string
+          enum: [VOO, SPXL]
+        openedAt:
+          type: string
+          format: date
+        entryPrice:
+          type: number
+          exclusiveMinimum: 0
+        asOfSession:
+          type: string
+          format: date
+        currentPrice:
+          type: number
+          exclusiveMinimum: 0
+        unrealizedReturnPercent:
+          type: number
+        unrealizedProfitLoss:
+          type: number
+      required: [position, openedAt, entryPrice, asOfSession, currentPrice, unrealizedReturnPercent, unrealizedProfitLoss]
+
+    AfterburnerBacktestTrade:
+      type: object
+      properties:
+        tradeNumber:
+          type: integer
+          minimum: 1
+          nullable: true
+        outcome:
+          type: string
+          enum: [WIN, LOSS, OPEN, UNRESOLVED]
+        buySignalId:
+          type: integer
+          minimum: 1
+          nullable: true
+        sellSignalId:
+          type: integer
+          minimum: 1
+          nullable: true
+        entryDate:
+          type: string
+          format: date
+          nullable: true
+        entryPrice:
+          type: number
+          exclusiveMinimum: 0
+          nullable: true
+        exitDate:
+          type: string
+          format: date
+          nullable: true
+        exitPrice:
+          type: number
+          exclusiveMinimum: 0
+          nullable: true
+        holdingSessions:
+          type: integer
+          minimum: 0
+          nullable: true
+        returnPercent:
+          type: number
+          nullable: true
+        profitLoss:
+          type: number
+          nullable: true
+        transactionCost:
+          type: number
+          minimum: 0
+      required:
+        - tradeNumber
+        - outcome
+        - buySignalId
+        - sellSignalId
+        - entryDate
+        - entryPrice
+        - exitDate
+        - exitPrice
+        - holdingSessions
+        - returnPercent
+        - profitLoss
+        - transactionCost
+
+    AfterburnerBacktestSignalMarker:
+      type: object
+      properties:
+        signalId:
+          type: integer
+          minimum: 1
+        type:
+          type: string
+          enum: [BUY, SELL]
+        executionSession:
+          type: string
+          format: date
+        executionPrice:
+          type: number
+          exclusiveMinimum: 0
+          nullable: true
+        outcome:
+          type: string
+          enum: [WIN, LOSS, OPEN, UNRESOLVED]
+        tradeNumber:
+          type: integer
+          minimum: 1
+          nullable: true
+      required: [signalId, type, executionSession, executionPrice, outcome, tradeNumber]
 
     AnalyzeStockRequest:
       type: object

@@ -18,6 +18,7 @@ import type {
   AfterburnerNotificationDeliveryStatus,
   AfterburnerNotificationPreferences,
 } from "../lib/afterburnerNotificationStore.ts";
+import type { ValidatedMoon1History } from "../lib/moon1Strategy.ts";
 import { advancePinBuckets } from "../lib/afterburnerPinSecurity.ts";
 
 const CLIENT_ID = "test-installation-12345";
@@ -99,6 +100,32 @@ function signalHistoryFixture(): AfterburnerSignalHistoryEntry[] {
   }];
 }
 
+function backtestHistoryFixture(): ValidatedMoon1History {
+  const base = dashboardHistory();
+  const vooCandles = base.candles.map((bar) => ({
+    ...bar,
+    open: bar.close * 0.99,
+    high: bar.close * 1.01,
+    low: bar.close * 0.98,
+  }));
+  const spxlCandles = base.candles.map((bar) => ({
+    ...bar,
+    open: bar.close * 0.98,
+    high: bar.close * 1.02,
+    low: bar.close * 0.97,
+  }));
+  return {
+    sourceResponseAt: base.sourceResponseAt,
+    sourceCacheAgeSeconds: 0,
+    sourceMaxAgeSeconds: 60,
+    sourceStaleWhileRevalidateSeconds: 60,
+    latestCompletedSession: base.latestCompletedSession,
+    expectedSessions: base.candles.map((bar) => bar.sessionDate),
+    vooCandles,
+    spxlCandles,
+  };
+}
+
 test("chart transports every warmed-up daily close and original SMA without sampling", () => {
   const history = dashboardHistory(Array.from({ length: 902 }, (_, index) => 600 + index * 0.02));
   const signal = signalHistoryFixture()[0]!;
@@ -161,6 +188,7 @@ async function withApi(
     installationId: string,
   ) => Promise<{ items: AfterburnerNotificationDeliveryStatus[]; hasMore: boolean }>,
   getHealthIssueOpenedAt: () => Promise<string | null> = async () => null,
+  getBacktestHistory: () => Promise<ValidatedMoon1History> = async () => backtestHistoryFixture(),
 ) {
   const app = express();
   app.use(express.json());
@@ -193,6 +221,7 @@ async function withApi(
       return outcome.decision;
     },
     getHealthIssueOpenedAt,
+    getBacktestHistory,
   ));
   const server = app.listen(0);
   await once(server, "listening");
@@ -541,6 +570,11 @@ test("dashboard returns newest-first ledger records and separates validated dail
       assert.equal(body.signalHistory[0].firstQualifyingSession, "2026-11-30");
       assert.equal(body.signalHistory[0].confirmationSession, "2026-12-01");
       assert.equal(body.signalHistory[0].executionSession, "2026-12-02");
+      assert.equal(body.backtest.status, "available");
+      assert.equal(body.backtest.startingCapital, 100_000);
+      assert.equal(body.backtest.signalMarkers[0].executionSession, "2026-12-02");
+      assert.equal(body.backtest.signalMarkers[0].executionPrice, backtestHistoryFixture().spxlCandles.at(-1)?.open);
+      assert.equal(body.backtest.signalMarkers[0].outcome, "UNRESOLVED");
       assert.equal(body.quotes[0].currentPrice, 700);
       assert.equal(body.quotes[0].currentPrice === body.chartPoints.at(-1).closePrice, false);
     },

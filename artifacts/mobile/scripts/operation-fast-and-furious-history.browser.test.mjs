@@ -169,7 +169,7 @@ async function buildFixture() {
   assert.equal(fullSavedSignals.length, 89, "the canonical saved audit seed contains 89 signals");
   const expectedFullHistoryIds = [...fullSavedSignals]
     .sort((left, right) => right.confirmationSession.localeCompare(left.confirmationSession))
-    .map((signal) => `afterburner1-signal-${signal.signalId}`);
+    .map((signal) => `afterburner1-trade-${signal.signalId}`);
   const result = await build({
     entryPoints: [join(fixtureDir, "entry.tsx")],
     bundle: true,
@@ -208,68 +208,68 @@ test("signal history works with many year filters on a narrow phone viewport", a
   const result = await runBrowserFixture(bundle, { width: 320, height: 820 });
 
   assert.deepEqual(result.year2025Preview, [
-    "afterburner1-signal-1",
-    "afterburner1-signal-3",
-    "afterburner1-signal-2",
-    "afterburner1-signal-4",
-    "afterburner1-signal-5",
+    "afterburner1-trade-1",
+    "afterburner1-trade-3",
+    "afterburner1-trade-2",
+    "afterburner1-trade-4",
+    "afterburner1-trade-5",
   ]);
   assert.equal(result.year2025ShowAllLabel, "SHOW ALL 6 SIGNALS");
   assert.equal(result.year2025All.length, 6);
   assert.deepEqual(result.year2025All, [
-    "afterburner1-signal-1",
-    "afterburner1-signal-3",
-    "afterburner1-signal-2",
-    "afterburner1-signal-4",
-    "afterburner1-signal-5",
-    "afterburner1-signal-6",
+    "afterburner1-trade-1",
+    "afterburner1-trade-3",
+    "afterburner1-trade-2",
+    "afterburner1-trade-4",
+    "afterburner1-trade-5",
+    "afterburner1-trade-6",
   ]);
   assert.deepEqual(result.year2024, [
-    "afterburner1-signal-8",
-    "afterburner1-signal-7",
+    "afterburner1-trade-8",
+    "afterburner1-trade-7",
   ]);
   assert.equal(result.year2024ShowAllExists, false);
   assert.equal(result.allYearsPreview.length, 5);
   assert.equal(result.allYearsShowAllLabel, "SHOW ALL 8 SIGNALS");
   assert.deepEqual(result.allYearsExpanded, [
-    "afterburner1-signal-1",
-    "afterburner1-signal-3",
-    "afterburner1-signal-2",
-    "afterburner1-signal-4",
-    "afterburner1-signal-5",
-    "afterburner1-signal-6",
-    "afterburner1-signal-8",
-    "afterburner1-signal-7",
+    "afterburner1-trade-1",
+    "afterburner1-trade-3",
+    "afterburner1-trade-2",
+    "afterburner1-trade-4",
+    "afterburner1-trade-5",
+    "afterburner1-trade-6",
+    "afterburner1-trade-8",
+    "afterburner1-trade-7",
   ]);
   assert.deepEqual(result.allYearsRecentFive, result.allYearsPreview);
   assert.deepEqual(result.refreshed2025Signals, [
-    "afterburner1-signal-9",
-    "afterburner1-signal-1",
-    "afterburner1-signal-3",
-    "afterburner1-signal-2",
-    "afterburner1-signal-4",
-    "afterburner1-signal-5",
-    "afterburner1-signal-6",
+    "afterburner1-trade-9",
+    "afterburner1-trade-1",
+    "afterburner1-trade-3",
+    "afterburner1-trade-2",
+    "afterburner1-trade-4",
+    "afterburner1-trade-5",
+    "afterburner1-trade-6",
   ]);
   assert.equal(result.refreshed2025ShowAllLabel, "SHOW ALL 7 SIGNALS");
   assert.deepEqual(result.removedYearFallback.visibleSignals, [
-    "afterburner1-signal-9",
-    "afterburner1-signal-1",
-    "afterburner1-signal-3",
-    "afterburner1-signal-2",
-    "afterburner1-signal-4",
+    "afterburner1-trade-9",
+    "afterburner1-trade-1",
+    "afterburner1-trade-3",
+    "afterburner1-trade-2",
+    "afterburner1-trade-4",
   ]);
   assert.match(result.removedYearFallback.caption, /7 saved transitions/);
   assert.equal(result.removedYearFallback.removedYearChipExists, false);
   assert.equal(result.removedYearFallback.showAllLabel, "SHOW ALL 7 SIGNALS");
   assert.deepEqual(result.recoveredAllYears, [
-    "afterburner1-signal-9",
-    "afterburner1-signal-1",
-    "afterburner1-signal-3",
-    "afterburner1-signal-2",
-    "afterburner1-signal-4",
-    "afterburner1-signal-5",
-    "afterburner1-signal-6",
+    "afterburner1-trade-9",
+    "afterburner1-trade-1",
+    "afterburner1-trade-3",
+    "afterburner1-trade-2",
+    "afterburner1-trade-4",
+    "afterburner1-trade-5",
+    "afterburner1-trade-6",
   ]);
   assert.ok(result.narrowHistory.viewportWidth <= 320);
   assert.ok(result.narrowHistory.scrollsHorizontally);
@@ -280,20 +280,20 @@ test("signal history works with many year filters on a narrow phone viewport", a
   assert.ok(result.narrowHistory.lastYearVisibleBeforePress);
   assert.ok(result.narrowHistory.lastYearSelectedAfterPress);
   assert.deepEqual(result.narrowHistory.narrowYearPreview, [
-    "afterburner1-signal-135",
-    "afterburner1-signal-134",
-    "afterburner1-signal-133",
-    "afterburner1-signal-132",
-    "afterburner1-signal-131",
+    "afterburner1-trade-135",
+    "afterburner1-trade-134",
+    "afterburner1-trade-133",
+    "afterburner1-trade-132",
+    "afterburner1-trade-131",
   ]);
   assert.equal(result.narrowHistory.narrowYearShowAllLabel, "SHOW ALL 6 SIGNALS");
   assert.deepEqual(result.narrowHistory.narrowYearExpanded, [
-    "afterburner1-signal-135",
-    "afterburner1-signal-134",
-    "afterburner1-signal-133",
-    "afterburner1-signal-132",
-    "afterburner1-signal-131",
-    "afterburner1-signal-130",
+    "afterburner1-trade-135",
+    "afterburner1-trade-134",
+    "afterburner1-trade-133",
+    "afterburner1-trade-132",
+    "afterburner1-trade-131",
+    "afterburner1-trade-130",
   ]);
   assert.deepEqual(
     result.narrowHistory.narrowYearRecentFive,

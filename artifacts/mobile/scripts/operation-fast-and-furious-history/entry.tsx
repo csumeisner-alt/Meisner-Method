@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import type { AfterburnerBacktest } from '@workspace/api-client-react';
 import { AfterburnerSignalHistory } from '../../components/AfterburnerSignalHistory';
 
 declare const __FULL_SAVED_SIGNALS__: typeof initialSignals;
@@ -46,7 +47,16 @@ const colors = {
   sellBg: '#2a0000',
   sellColor: '#ff3b3b',
 };
-const formatSessionDate = (value: string | null) => value ?? 'Unavailable';
+const backtest: AfterburnerBacktest = {
+  status: 'unavailable',
+  startingCapital: 100_000,
+  sourceLabel: 'Test historical opens',
+  costLabel: 'Costs excluded',
+  latestPriceSession: null,
+  summary: null,
+  trades: [],
+  signalMarkers: [],
+};
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('Signal history test root was not found.');
 
@@ -87,8 +97,9 @@ function Fixture() {
       </button>
       <AfterburnerSignalHistory
         signals={signals}
+        backtest={backtest}
         colors={colors}
-        formatSessionDate={formatSessionDate}
+        onSelectTrade={() => {}}
       />
     </div>
   );
@@ -103,10 +114,10 @@ const click = (testID: string) => {
   element.click();
 };
 const visibleSignalIds = () => Array.from(
-  document.querySelectorAll<HTMLElement>('[data-testid^="afterburner1-signal-"]'),
+  document.querySelectorAll<HTMLElement>('[data-testid^="afterburner1-trade-"]'),
 )
   .map((element) => element.dataset.testid)
-  .filter((value): value is string => /^afterburner1-signal-\d+$/.test(value ?? ''))
+  .filter((value): value is string => /^afterburner1-trade-\d+$/.test(value ?? ''))
 
 void (async () => {
   await pause();
@@ -219,7 +230,7 @@ void (async () => {
   )?.textContent ?? null;
   const lastYearSelectedAfterPress = isChipSelected(lastYearChip);
   const signalCardsFitViewport = Array.from(
-    document.querySelectorAll<HTMLElement>('[data-testid^="afterburner1-signal-"]'),
+    document.querySelectorAll<HTMLElement>('[data-testid^="afterburner1-trade-"]'),
   ).every((card) => card.scrollWidth <= card.clientWidth && card.getBoundingClientRect().right <= window.innerWidth);
   click('afterburner1-history-toggle');
   await pause();

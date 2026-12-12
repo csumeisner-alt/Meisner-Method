@@ -1794,6 +1794,125 @@ export interface AfterburnerSignalHistoryEntry {
   createdAt: string;
 }
 
+export type AfterburnerBacktestStatus = typeof AfterburnerBacktestStatus[keyof typeof AfterburnerBacktestStatus];
+
+
+export const AfterburnerBacktestStatus = {
+  available: 'available',
+  unavailable: 'unavailable',
+} as const;
+
+export type AfterburnerBacktestOpenPositionPosition = typeof AfterburnerBacktestOpenPositionPosition[keyof typeof AfterburnerBacktestOpenPositionPosition];
+
+
+export const AfterburnerBacktestOpenPositionPosition = {
+  VOO: 'VOO',
+  SPXL: 'SPXL',
+} as const;
+
+export interface AfterburnerBacktestOpenPosition {
+  position: AfterburnerBacktestOpenPositionPosition;
+  openedAt: string;
+  /** @exclusiveMinimum 0 */
+  entryPrice: number;
+  asOfSession: string;
+  /** @exclusiveMinimum 0 */
+  currentPrice: number;
+  unrealizedReturnPercent: number;
+  unrealizedProfitLoss: number;
+}
+
+export interface AfterburnerBacktestSummary {
+  /** @minimum 0 */
+  totalCompletedTrades: number;
+  /** @minimum 0 */
+  winningTrades: number;
+  /** @minimum 0 */
+  losingTrades: number;
+  /** @minimum 0 */
+  flatTrades: number;
+  winRatePercent: number | null;
+  averageWinningReturnPercent: number | null;
+  averageLosingReturnPercent: number | null;
+  totalRealizedReturnPercent: number;
+  totalRealizedProfitLoss: number;
+  currentOpenPosition: AfterburnerBacktestOpenPosition | null;
+}
+
+export type AfterburnerBacktestTradeOutcome = typeof AfterburnerBacktestTradeOutcome[keyof typeof AfterburnerBacktestTradeOutcome];
+
+
+export const AfterburnerBacktestTradeOutcome = {
+  WIN: 'WIN',
+  LOSS: 'LOSS',
+  OPEN: 'OPEN',
+  UNRESOLVED: 'UNRESOLVED',
+} as const;
+
+export interface AfterburnerBacktestTrade {
+  /** @minimum 1 */
+  tradeNumber: number | null;
+  outcome: AfterburnerBacktestTradeOutcome;
+  /** @minimum 1 */
+  buySignalId: number | null;
+  /** @minimum 1 */
+  sellSignalId: number | null;
+  entryDate: string | null;
+  /** @exclusiveMinimum 0 */
+  entryPrice: number | null;
+  exitDate: string | null;
+  /** @exclusiveMinimum 0 */
+  exitPrice: number | null;
+  /** @minimum 0 */
+  holdingSessions: number | null;
+  returnPercent: number | null;
+  profitLoss: number | null;
+  /** @minimum 0 */
+  transactionCost: number;
+}
+
+export type AfterburnerBacktestSignalMarkerType = typeof AfterburnerBacktestSignalMarkerType[keyof typeof AfterburnerBacktestSignalMarkerType];
+
+
+export const AfterburnerBacktestSignalMarkerType = {
+  BUY: 'BUY',
+  SELL: 'SELL',
+} as const;
+
+export type AfterburnerBacktestSignalMarkerOutcome = typeof AfterburnerBacktestSignalMarkerOutcome[keyof typeof AfterburnerBacktestSignalMarkerOutcome];
+
+
+export const AfterburnerBacktestSignalMarkerOutcome = {
+  WIN: 'WIN',
+  LOSS: 'LOSS',
+  OPEN: 'OPEN',
+  UNRESOLVED: 'UNRESOLVED',
+} as const;
+
+export interface AfterburnerBacktestSignalMarker {
+  /** @minimum 1 */
+  signalId: number;
+  type: AfterburnerBacktestSignalMarkerType;
+  executionSession: string;
+  /** @exclusiveMinimum 0 */
+  executionPrice: number | null;
+  outcome: AfterburnerBacktestSignalMarkerOutcome;
+  /** @minimum 1 */
+  tradeNumber: number | null;
+}
+
+export interface AfterburnerBacktest {
+  status: AfterburnerBacktestStatus;
+  /** @exclusiveMinimum 0 */
+  startingCapital: number;
+  sourceLabel: string;
+  costLabel: string;
+  latestPriceSession: string | null;
+  summary: AfterburnerBacktestSummary | null;
+  trades: AfterburnerBacktestTrade[];
+  signalMarkers: AfterburnerBacktestSignalMarker[];
+}
+
 export interface OperationFastAndFuriousDashboard {
   /**
      * @minItems 2
@@ -1804,6 +1923,7 @@ export interface OperationFastAndFuriousDashboard {
   chartStatus: OperationFastAndFuriousDashboardChartStatus;
   chartPoints: AfterburnerDailyChartPoint[];
   signalHistory: AfterburnerSignalHistoryEntry[];
+  backtest: AfterburnerBacktest;
   notificationPreferences: AfterburnerNotificationPreferences;
   notificationPreferencesStatus: OperationFastAndFuriousDashboardNotificationPreferencesStatus;
 }

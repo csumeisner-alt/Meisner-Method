@@ -24,7 +24,24 @@ export type ChartRange = typeof CHART_RANGES[number];
 export interface ChartWindow { start: number; end: number }
 export interface ChartVisibility { close: boolean; sma: boolean; buy: boolean; sell: boolean }
 export const DEFAULT_CHART_VISIBILITY: ChartVisibility = { close: true, sma: true, buy: true, sell: true };
-export const CHART_PADDING = { left: 6, right: 53, top: 16, bottom: 30 };
+export const CHART_PADDING = { left: 9, right: 51, top: 18, bottom: 30 };
+export const CHART_MAIN_PLOT_HEIGHT = 252;
+export const CHART_EXECUTION_PANE_HEIGHT = 106;
+export const CHART_EXECUTION_PANE_GAP = 24;
+export const CHART_TOTAL_HEIGHT =
+  CHART_PADDING.top + CHART_MAIN_PLOT_HEIGHT + CHART_EXECUTION_PANE_GAP
+  + CHART_EXECUTION_PANE_HEIGHT + CHART_PADDING.bottom;
+
+export type ChartTradeOutcome = "WIN" | "LOSS" | "OPEN" | "UNRESOLVED";
+export type ChartMarkerFilter = "all" | "winners" | "losers" | "open" | "buy" | "sell";
+export interface TradeMarkerDetails {
+  signalId: number;
+  type: "BUY" | "SELL";
+  executionSession: string;
+  executionPrice: number | null;
+  outcome: ChartTradeOutcome;
+  tradeNumber: number | null;
+}
 
 export function sessionTime(date: string): number {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return NaN;
@@ -54,6 +71,26 @@ export function rangeWindow(points: readonly ChartPoint[], range: ChartRange): C
   return { start: Math.max(start, Date.UTC(year, last.getUTCMonth(), day)), end };
 }
 
+/** Move to another preset while keeping the selected date at the same relative x-position. */
+export function rangeWindowPreservingAnchor(
+  points: readonly ChartPoint[],
+  range: ChartRange,
+  anchor: number,
+  previousWindow: ChartWindow | null,
+): ChartWindow | null {
+  const next = rangeWindow(points, range);
+  const domain = rangeWindow(points, "ALL");
+  if (!next || !domain || !Number.isFinite(anchor)
+    || anchor < domain.start || anchor > domain.end) return next;
+  const previousSpan = previousWindow ? previousWindow.end - previousWindow.start : 0;
+  const ratio = previousSpan > 0
+    ? Math.max(0, Math.min(1, (anchor - previousWindow!.start) / previousSpan))
+    : 0.5;
+  const span = next.end - next.start;
+  const start = Math.max(domain.start, Math.min(domain.end - span, anchor - span * ratio));
+  return { start, end: start + span };
+}
+
 export function pointsInWindow<T extends ChartPoint>(points: readonly T[], window: ChartWindow): T[] {
   return points.filter(point => {
     const time = sessionTime(point.sessionDate);
@@ -72,6 +109,98 @@ export function zoomChartWindow(
   const ratio = Math.max(0, Math.min(1, (anchor - window.start) / (window.end - window.start || 1)));
   const start = Math.max(domain.start, Math.min(domain.end - span, anchor - span * ratio));
   return { start, end: start + span };
+}
+
+/** Horizontal drag moves the visible time window without changing its scale. */
+export function panChartWindow(
+  window: ChartWindow,
+  horizontalDelta: number,
+  plotWidth: number,
+  domain: ChartWindow,
+): ChartWindow {
+  if (!Number.isFinite(horizontalDelta) || !Number.isFinite(plotWidth) || plotWidth <= 0) return window;
+  const span = window.end - window.start;
+  const delta = -horizontalDelta / plotWidth * span;
+  const start = Math.max(domain.start, Math.min(domain.end - span, window.start + delta));
+  return { start, end: start + span };
+}
+
+export function filterChartSignals<T extends ChartSignal>(
+  signals: readonly T[],
+  markers: ReadonlyMap<number, TradeMarkerDetails>,
+  filter: ChartMarkerFilter,
+): T[] {
+  if (filter === "buy" || filter === "sell") {
+    return signals.filter((signal) => signal.type === filter.toUpperCase());
+  }
+  return signals.filter((signal) => {
+    const outcome = markers.get(signal.signalId)?.outcome ?? "UNRESOLVED";
+    if (filter === "winners") return outcome === "WIN";
+    if (filter === "losers") return outcome === "LOSS";
+    if (filter === "open") return outcome === "OPEN" || outcome === "UNRESOLVED";
+    return true;
+  });
+}
+
+/**
+ * Places trade markers on their exact next-session SPXL open in a separate
+ * price pane so those fills never distort the VOO/SMA price scale.
+ */
+export function buildTradeMarkerGeometry<T extends ChartSignal>(
+  signals: readonly T[],
+  markerDetails: ReadonlyMap<number, TradeMarkerDetails>,
+  availableSessionDates: ReadonlySet<string>,
+  window: ChartWindow,
+  width: number,
+  paneHeight: number,
+  paneTop: number,
+  filter: ChartMarkerFilter = "all",
+) {
+  const inRangeSignals = signals.filter((signal) => {
+    const detail = markerDetails.get(signal.signalId);
+    const time = sessionTime(detail?.executionSession ?? signal.confirmationSession);
+    return time >= window.start && time <= window.end;
+  });
+  const visibleSignals = filterChartSignals(inRangeSignals, markerDetails, filter);
+  const eligible = visibleSignals.filter((signal) => {
+    const detail = markerDetails.get(signal.signalId);
+    return !!detail && Number.isFinite(sessionTime(detail.executionSession))
+      && detail.executionPrice != null && Number.isFinite(detail.executionPrice)
+      && detail.executionPrice > 0 && availableSessionDates.has(detail.executionSession);
+  });
+  const unalignedSignals = visibleSignals.filter((signal) => !eligible.includes(signal));
+  const values = eligible.map((signal) => markerDetails.get(signal.signalId)!.executionPrice!);
+  let minPrice = values.length ? Math.min(...values) : 0;
+  let maxPrice = values.length ? Math.max(...values) : 1;
+  const margin = Math.max((maxPrice - minPrice) * 0.16, maxPrice * 0.004, 0.01);
+  minPrice = Math.max(0, minPrice - margin);
+  maxPrice += margin;
+  const plotWidth = Math.max(1, width - CHART_PADDING.left - CHART_PADDING.right);
+  const plotHeight = Math.max(1, paneHeight - 12);
+  const xForTime = (time: number) => CHART_PADDING.left
+    + (time - window.start) / (window.end - window.start || 1) * plotWidth;
+  const yForPrice = (price: number) => paneTop + 6
+    + (maxPrice - price) / (maxPrice - minPrice) * plotHeight;
+  const markers = eligible.map((signal) => {
+    const detail = markerDetails.get(signal.signalId)!;
+    return {
+      signal, detail, x: xForTime(sessionTime(detail.executionSession)),
+      y: yForPrice(detail.executionPrice!),
+    };
+  });
+  return {
+    inRangeSignals,
+    visibleSignals,
+    unalignedSignals,
+    markers,
+    clusters: clusterChartMarkers(markers),
+    minPrice,
+    maxPrice,
+    plotWidth,
+    plotHeight,
+    xForTime,
+    yForPrice,
+  };
 }
 
 export function nearestPointIndex(points: readonly ChartPoint[], timestamp: number): number {

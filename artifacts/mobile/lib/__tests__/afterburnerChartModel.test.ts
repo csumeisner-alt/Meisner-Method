@@ -4,8 +4,9 @@ import { URL } from "node:url";
 import test from "node:test";
 import {
   CHART_PADDING, CHART_RANGES, DEFAULT_CHART_VISIBILITY,
-  buildChartGeometry, clusterChartMarkers, nearestPointIndex, orderedChartPoints,
-  pointsInWindow, rangeWindow, savedPositionAt, sessionTime, signalsOnDate, zoomChartWindow,
+  buildChartGeometry, buildTradeMarkerGeometry, clusterChartMarkers, filterChartSignals,
+  nearestPointIndex, orderedChartPoints, panChartWindow, pointsInWindow, rangeWindow,
+  rangeWindowPreservingAnchor, savedPositionAt, sessionTime, signalsOnDate, zoomChartWindow,
   type ChartPoint, type ChartSignal,
 } from "../afterburnerChartModel.ts";
 
@@ -110,6 +111,69 @@ test("zoom is bounded and anchored and never changes source data", () => {
   assert.deepEqual(zoomedOut, all);
   assert.equal(zoomChartWindow(window, NaN, window.end, all), window);
   assert.equal(JSON.stringify(ordered), before);
+});
+
+test("horizontal panning moves through history without changing zoom scale", () => {
+  const window = rangeWindow(ordered, "1Y")!;
+  const moved = panChartWindow(window, -40, 300, all);
+  assert.ok(moved.start > window.start);
+  assert.equal(moved.end - moved.start, window.end - window.start);
+  assert.deepEqual(panChartWindow(all, -10_000, 300, all), all);
+  assert.deepEqual(panChartWindow(window, 10_000, 300, all), {
+    start: all.start,
+    end: all.start + (window.end - window.start),
+  });
+});
+
+test("changing a time preset keeps an in-range selected date at the same horizontal position", () => {
+  const previous = rangeWindow(ordered, "1Y")!;
+  const anchor = sessionTime("2026-06-01");
+  const oldRatio = (anchor - previous.start) / (previous.end - previous.start);
+  const next = rangeWindowPreservingAnchor(ordered, "3Y", anchor, previous)!;
+  assert.ok(next.start <= anchor && anchor <= next.end);
+  const nextRatio = (anchor - next.start) / (next.end - next.start);
+  assert.ok(Math.abs(nextRatio - oldRatio) < 0.01);
+  assert.equal(next.end - next.start, rangeWindow(ordered, "3Y")!.end - rangeWindow(ordered, "3Y")!.start);
+});
+
+test("trade filters use paired outcomes and keep unresolved signals in the open filter", () => {
+  const sample = audit.slice(0, 4);
+  const outcomes = new Map([
+    [sample[0]!.signalId, { signalId: sample[0]!.signalId, type: sample[0]!.type, executionSession: "2025-01-02", executionPrice: 180, outcome: "WIN" as const, tradeNumber: 1 }],
+    [sample[1]!.signalId, { signalId: sample[1]!.signalId, type: sample[1]!.type, executionSession: "2025-01-03", executionPrice: 181, outcome: "WIN" as const, tradeNumber: 1 }],
+    [sample[2]!.signalId, { signalId: sample[2]!.signalId, type: sample[2]!.type, executionSession: "2025-01-06", executionPrice: 170, outcome: "LOSS" as const, tradeNumber: 2 }],
+    [sample[3]!.signalId, { signalId: sample[3]!.signalId, type: sample[3]!.type, executionSession: "2025-01-07", executionPrice: 169, outcome: "UNRESOLVED" as const, tradeNumber: null }],
+  ]);
+  assert.deepEqual(filterChartSignals(sample, outcomes, "winners").map((signal) => signal.signalId), [sample[0]!.signalId, sample[1]!.signalId]);
+  assert.deepEqual(filterChartSignals(sample, outcomes, "losers").map((signal) => signal.signalId), [sample[2]!.signalId]);
+  assert.deepEqual(filterChartSignals(sample, outcomes, "open").map((signal) => signal.signalId), [sample[3]!.signalId]);
+  assert.ok(filterChartSignals(sample, outcomes, "buy").every((signal) => signal.type === "BUY"));
+  assert.ok(filterChartSignals(sample, outcomes, "sell").every((signal) => signal.type === "SELL"));
+});
+
+test("execution markers use the exact next-open date and price in the separate SPXL pane", () => {
+  const signal = audit[0]!;
+  const executionSession = signal.executionSession!;
+  const detail = {
+    signalId: signal.signalId,
+    type: signal.type,
+    executionSession,
+    executionPrice: 93.75,
+    outcome: "UNRESOLVED" as const,
+    tradeNumber: null,
+  };
+  const markerGeometry = buildTradeMarkerGeometry(
+    [signal], new Map([[signal.signalId, detail]]),
+    new Set([...ordered.map((point) => point.sessionDate), executionSession]),
+    all, 334, 106, 320,
+  );
+  assert.equal(markerGeometry.markers.length, 1);
+  const marker = markerGeometry.markers[0]!;
+  assert.equal(marker.detail.executionPrice, 93.75);
+  assert.equal(marker.x, CHART_PADDING.left
+    + (sessionTime(executionSession) - all.start) / (all.end - all.start) * markerGeometry.plotWidth);
+  assert.equal(marker.y, markerGeometry.yForPrice(93.75));
+  assert.notEqual(executionSession, signal.confirmationSession);
 });
 
 test("crosshair resolves the nearest true completed session with exact supplied close/SMA", () => {

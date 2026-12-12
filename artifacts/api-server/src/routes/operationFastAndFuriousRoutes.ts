@@ -9,7 +9,8 @@ import {
 } from "../lib/marketPrice.ts";
 import { fetchRecordedAfterburnerHistory as fetchAfterburnerHistory } from "../lib/afterburnerRecordedHistoryProvider.ts";
 import { fetchMoon1History } from "../lib/moon1HistoryProvider.ts";
-import { buildMoon1PriceChart, InvalidMoon1HistoryError } from "../lib/moon1Strategy.ts";
+import { buildMoon1PriceChart, InvalidMoon1HistoryError, type ValidatedMoon1History } from "../lib/moon1Strategy.ts";
+import { buildAfterburnerBacktest } from "../lib/afterburnerBacktest.ts";
 import {
   readMoon1SignalHistory,
   readMoon1StrategyState,
@@ -130,6 +131,7 @@ export function createOperationFastAndFuriousRouter(
   getActiveHealthIssueOpenedAt: () => Promise<string | null> = (
     () => readActiveAfterburnerHealthIssueOpenedAt(strategyPool)
   ),
+  getBacktestHistory: () => Promise<ValidatedMoon1History> = fetchMoon1History,
 ) {
   const router = Router();
   const loadDashboardQuote = createAfterburnerDashboardQuoteLoader(fetchPrice, undefined, now);
@@ -237,6 +239,7 @@ export function createOperationFastAndFuriousRouter(
       historyResult,
       strategyResult,
       signalHistoryResult,
+      backtestHistoryResult,
       preferenceResult,
       healthIssueResult,
     ] = await Promise.all([
@@ -257,6 +260,10 @@ export function createOperationFastAndFuriousRouter(
       measureStage(timings, "signalHistoryMs", () => getSignalHistory()).then(
         (entries) => ({ entries, error: null as unknown }),
         (error: unknown) => ({ entries: null, error }),
+      ),
+      measureStage(timings, "backtestPriceHistoryMs", () => getBacktestHistory()).then(
+        (history) => ({ history, error: null as unknown }),
+        (error: unknown) => ({ history: null, error }),
       ),
       measureStage(timings, "notificationPreferencesMs", () => (
         getNotificationPreferences(String(req.get("x-operation-client-id")))
@@ -296,6 +303,10 @@ export function createOperationFastAndFuriousRouter(
     const chartPoints = history
       ? buildChartPoints(history, signalHistoryResult.entries)
       : [];
+    const backtest = buildAfterburnerBacktest(
+      signalHistoryResult.entries,
+      backtestHistoryResult.history,
+    );
     const dashboardStrategy = buildDashboardStrategyStatus(
       strategyState,
       history,
@@ -318,6 +329,9 @@ export function createOperationFastAndFuriousRouter(
     if (healthIssueResult.error) {
       logger.warn({ err: healthIssueResult.error }, "AFTERBURNER health-incident status is unavailable to the dashboard");
     }
+    if (backtestHistoryResult.error) {
+      logger.warn({ err: backtestHistoryResult.error }, "AFTERBURNER modeled trade prices are unavailable");
+    }
     requestTiming.startResponseWrite();
     res.json({
       quotes,
@@ -325,6 +339,7 @@ export function createOperationFastAndFuriousRouter(
       chartStatus,
       chartPoints,
       signalHistory: signalHistoryResult.entries,
+      backtest,
       notificationPreferences: preferenceResult.preferences ?? {
         signalsEnabled: false,
         healthEnabled: false,
