@@ -16,6 +16,14 @@ import type {
   Moon1TradeHistoryEntry,
 } from "@workspace/api-client-react";
 import type { ColorScheme } from "@/constants/colors";
+import {
+  moon1NearestPointIndex,
+  moon1PanWindow,
+  moon1RangePreservingAnchor,
+  moon1RangeWindow,
+  moon1ZoomWindow,
+  type Moon1Window,
+} from "@/lib/moon1ChartModel";
 
 type Props = {
   dashboard: Moon1Dashboard | null;
@@ -30,11 +38,12 @@ type Props = {
 };
 
 type ChartRange = "1Y" | "3Y" | "5Y" | "ALL";
-type Selection = { kind: "point"; index: number } | { kind: "signals"; signals: Moon1SignalHistoryEntry[] } | null;
+type Selection = { kind: "point"; index: number } | { kind: "signals"; signals: Moon1SignalHistoryEntry[] }
+  | { kind: "trade"; trade: Moon1TradeHistoryEntry } | null;
 type Point = Moon1DailyChartPoint;
 type SeriesVisibility = { close: boolean; sma: boolean; buy: boolean; sell: boolean };
 
-const CHART_H = 224;
+const CHART_H = 270;
 const PAD = { left: 8, right: 48, top: 14, bottom: 28 };
 const TRI = 4;
 const money = (value: number | null | undefined) =>
@@ -86,9 +95,11 @@ function Badge({ text, color, colors }: { text: string; color: string; colors: C
   </View>;
 }
 
-function SignalCard({ signal, colors }: { signal: Moon1SignalHistoryEntry; colors: ColorScheme }) {
+function SignalCard({ signal, colors, onPress }: { signal: Moon1SignalHistoryEntry; colors: ColorScheme; onPress?: () => void }) {
   const tone = signal.type === "BUY" ? colors.buyColor : colors.sellColor;
-  return <View testID={`moon1-signal-${signal.signalId}`} style={[s.signalCard, { borderColor: colors.border, backgroundColor: colors.card }]}>
+  return <Pressable testID={`moon1-signal-${signal.signalId}`} accessibilityRole={onPress ? "button" : undefined}
+    accessibilityLabel={onPress ? `Focus saved ${signal.type} signal from ${signal.confirmationSession}` : undefined}
+    onPress={onPress} disabled={!onPress} style={[s.signalCard, { borderColor: colors.border, backgroundColor: colors.card }]}>
     <View style={s.signalTop}>
       <View style={[s.signalMark, { borderColor: tone }]}>
         <Text style={[s.signalMarkText, { color: tone }]}>{signal.type}</Text>
@@ -113,7 +124,25 @@ function SignalCard({ signal, colors }: { signal: Moon1SignalHistoryEntry; color
         Recovery decline recorded {dateLabel(signal.recoveryDeclineSession)}. Simulated fill: {signal.executionPrice == null ? "not recorded" : money(signal.executionPrice)} at next session open.
       </Text>
     )}
-  </View>;
+  </Pressable>;
+}
+
+function SignalHistoryRow({ signal, colors, onPress }: { signal: Moon1SignalHistoryEntry; colors: ColorScheme; onPress: () => void }) {
+  const tone = signal.type === "BUY" ? colors.buyColor : colors.sellColor;
+  return <Pressable testID={`moon1-signal-history-row-${signal.signalId}`} accessibilityRole="button"
+    accessibilityLabel={`Inspect saved ${signal.type} signal confirmed ${signal.confirmationSession}, execution ${signal.executionSession}`}
+    onPress={onPress} style={[s.historyRow, { borderBottomColor: colors.border }]}>
+    <View style={[s.historyType, { borderColor: tone }]}><Text style={[s.historyTypeText, { color: tone }]}>{signal.type}</Text></View>
+    <View style={s.historyMain}>
+      <Text style={[s.toggleTitle, { color: colors.foreground }]}>{signal.previousPosition} → {signal.newPosition}</Text>
+      <Text style={[s.smallText, { color: colors.mutedForeground }]}>{dateLabel(signal.confirmationSession)} · {signal.reason === "recovery_override" ? "Recovery override" : "SMA100"}</Text>
+    </View>
+    <View style={s.historyEnd}>
+      <Text style={[s.historyExecLabel, { color: colors.mutedForeground }]}>NEXT OPEN</Text>
+      <Text style={[s.smallText, { color: colors.foreground }]}>{dateLabel(signal.executionSession)}</Text>
+    </View>
+    <Feather name="chevron-right" size={14} color={colors.mutedForeground} />
+  </Pressable>;
 }
 
 function ToggleRow({ label, detail, enabled, saving, colors, testID, onPress }: {
@@ -148,24 +177,23 @@ export function Moon1StrategyDashboard({
   onRefresh, onSetNotificationPreference,
 }: Props) {
   const [range, setRange] = useState<ChartRange>("1Y");
+  const [zoomWindow, setZoomWindow] = useState<Moon1Window | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
   const [visibility, setVisibility] = useState<SeriesVisibility>({ close: true, sma: true, buy: true, sell: true });
   const [signalHistoryExpanded, setSignalHistoryExpanded] = useState(false);
+  const [historyYear, setHistoryYear] = useState("ALL");
+  const [tradeHistoryYear, setTradeHistoryYear] = useState("ALL");
   const [strategyRulesExpanded, setStrategyRulesExpanded] = useState(false);
   const plotWidth = Math.max(220, width - 36);
   const points = useMemo(() => sortedPoints(dashboard?.chartPoints ?? []), [dashboard?.chartPoints]);
   const history = dashboard?.signalHistory ?? [];
   const trades = dashboard?.tradeHistory ?? [];
-  const rangeWindow = useMemo(() => {
-    if (!points.length) return null;
-    const end = dayTime(points[points.length - 1]!.sessionDate);
-    if (range === "ALL") return { start: dayTime(points[0]!.sessionDate), end };
-    const years = Number.parseInt(range, 10);
-    const endDate = new Date(end);
-    const y = endDate.getUTCFullYear() - years;
-    const day = Math.min(endDate.getUTCDate(), new Date(Date.UTC(y, endDate.getUTCMonth() + 1, 0)).getUTCDate());
-    return { start: Math.max(dayTime(points[0]!.sessionDate), Date.UTC(y, endDate.getUTCMonth(), day)), end };
-  }, [points, range]);
+  const signalYears = useMemo(() => [...new Set(history.map(item => item.confirmationSession.slice(0, 4)))].sort().reverse(), [history]);
+  const tradeYears = useMemo(() => [...new Set(trades.map(item => item.executionSession.slice(0, 4)))].sort().reverse(), [trades]);
+  const presetWindow = useMemo(() => moon1RangeWindow(points, range), [points, range]);
+  const domainWindow = useMemo(() => moon1RangeWindow(points, "ALL"), [points]);
+  const activeWindow = zoomWindow ?? presetWindow;
+  const rangeWindow = activeWindow;
   const visiblePoints = useMemo(() => rangeWindow ? points.filter(p => {
     const t = dayTime(p.sessionDate);
     return t >= rangeWindow.start && t <= rangeWindow.end;
@@ -236,10 +264,20 @@ export function Moon1StrategyDashboard({
     x: cluster.positions[0]!.x,
     y: cluster.positions[0]!.y,
   })), [clusters, visibility.buy, visibility.sell]);
+  const executionEvents = useMemo(() => {
+    const events = new Map<string, { date: string; type: "BUY" | "SELL" }>();
+    trades.forEach(trade => events.set(`${trade.executionSession}-${trade.type}`, { date: trade.executionSession, type: trade.type }));
+    history.forEach(signal => events.set(`${signal.executionSession}-${signal.type}`, { date: signal.executionSession, type: signal.type }));
+    return [...events.values()];
+  }, [history, trades]);
   const geoRef = useRef(geometry); geoRef.current = geometry;
   const pointsRef = useRef(visiblePoints); pointsRef.current = visiblePoints;
   const origin = useRef({ x: 0 });
   const touchStartX = useRef(0);
+  const gestureWindow = useRef<Moon1Window | null>(null);
+  const pinchStart = useRef<{ distance: number; anchor: number; window: Moon1Window } | null>(null);
+  const lastTapAt = useRef(0);
+  const gestureMoved = useRef(false);
   const viewRef = useRef<View>(null);
   const localX = (e: GestureResponderEvent) => {
     const target = e.currentTarget as unknown as { getBoundingClientRect?: () => { left: number } };
@@ -253,27 +291,110 @@ export function Moon1StrategyDashboard({
   };
   const inspectAt = (x: number) => {
     const geo = geoRef.current;
-    if (!geo || !pointsRef.current.length || !rangeWindow) return;
-    const t = rangeWindow.start + Math.max(0, Math.min(1, (x - geo.left) / (geo.right - geo.left))) * (rangeWindow.end - rangeWindow.start);
-    let lo = 0, hi = pointsRef.current.length - 1;
-    while (lo < hi) { const mid = (lo + hi) >>> 1; if (dayTime(pointsRef.current[mid]!.sessionDate) < t) lo = mid + 1; else hi = mid; }
-    if (lo > 0 && Math.abs(dayTime(pointsRef.current[lo - 1]!.sessionDate) - t) <= Math.abs(dayTime(pointsRef.current[lo]!.sessionDate) - t)) lo--;
+    const window = activeWindow;
+    if (!geo || !pointsRef.current.length || !window) return;
+    const t = window.start + Math.max(0, Math.min(1, (x - geo.left) / (geo.right - geo.left))) * (window.end - window.start);
+    const lo = moon1NearestPointIndex(pointsRef.current, t);
+    if (lo < 0) return;
     setSelection({ kind: "point", index: lo });
   };
+  const zoomAtAnchor = (factor: number, anchor?: number) => {
+    if (!activeWindow || !domainWindow) return;
+    const focus = anchor ?? (selection?.kind === "point" && visiblePoints[selection.index]
+      ? dayTime(visiblePoints[selection.index]!.sessionDate) : (activeWindow.start + activeWindow.end) / 2);
+    const next = moon1ZoomWindow(activeWindow, factor, focus, domainWindow);
+    setZoomWindow(next.start <= domainWindow.start && next.end >= domainWindow.end ? null : next);
+    setSelection(null);
+  };
+  const selectRange = (nextRange: ChartRange) => {
+    const selectedDate = selection?.kind === "point" ? visiblePoints[selection.index]?.sessionDate : null;
+    const anchor = selection?.kind === "point" && visiblePoints[selection.index]
+      ? dayTime(visiblePoints[selection.index]!.sessionDate) : NaN;
+    const next = moon1RangePreservingAnchor(points, nextRange, anchor, activeWindow);
+    const base = moon1RangeWindow(points, nextRange);
+    setRange(nextRange);
+    const resulting = next && base && (next.start !== base.start || next.end !== base.end) ? next : base;
+    setZoomWindow(resulting && base && (resulting.start !== base.start || resulting.end !== base.end) ? resulting : null);
+    if (selectedDate && resulting) {
+      const upcoming = points.filter(point => dayTime(point.sessionDate) >= resulting.start && dayTime(point.sessionDate) <= resulting.end);
+      const index = moon1NearestPointIndex(upcoming, dayTime(selectedDate));
+      setSelection(index >= 0 ? { kind: "point", index } : null);
+    }
+  };
+  const focusDate = (date: string) => {
+    const time = dayTime(date);
+    if (!Number.isFinite(time) || !domainWindow) return;
+    const span = Math.min(120 * 86_400_000, domainWindow.end - domainWindow.start);
+    const start = Math.max(domainWindow.start, Math.min(domainWindow.end - span, time - span / 2));
+    setRange("ALL");
+    setZoomWindow(span >= domainWindow.end - domainWindow.start ? null : { start, end: start + span });
+  };
+  const focusSignal = (signal: Moon1SignalHistoryEntry) => {
+    focusDate(signal.confirmationSession);
+    setSelection({ kind: "signals", signals: [signal] });
+  };
+  const focusTrade = (trade: Moon1TradeHistoryEntry) => {
+    focusDate(trade.executionSession);
+    setSelection({ kind: "trade", trade });
+  };
+  const touchPoints = (event: GestureResponderEvent) =>
+    (event.nativeEvent as typeof event.nativeEvent & { touches?: Array<{ pageX?: number; pageY?: number; locationX?: number; locationY?: number }> }).touches ?? [];
+  const localTouchX = (touch: { pageX?: number; locationX?: number }) =>
+    Number.isFinite(touch.locationX) ? touch.locationX! : (touch.pageX ?? 0) - origin.current.x;
+  const touchDistance = (touches: ReturnType<typeof touchPoints>) => touches.length < 2 ? 0
+    : Math.abs(localTouchX(touches[1]!) - localTouchX(touches[0]!));
+  const activeWindowRef = useRef(activeWindow); activeWindowRef.current = activeWindow;
+  const domainWindowRef = useRef(domainWindow); domainWindowRef.current = domainWindow;
+  const plotWidthRef = useRef(plotWidth); plotWidthRef.current = plotWidth;
+  const inspectAtRef = useRef(inspectAt); inspectAtRef.current = inspectAt;
   const pan = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy) * 1.15,
+    onMoveShouldSetPanResponder: (e, g) => touchPoints(e).length >= 2
+      || (Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy) * 1.15),
     onPanResponderGrant: e => {
-      const x = localX(e);
       viewRef.current?.measure?.((_x, _y, _w, _h, px) => { origin.current.x = px; });
-      inspectAt(x);
+      gestureWindow.current = activeWindowRef.current;
+      pinchStart.current = null;
+      gestureMoved.current = false;
     },
-    onPanResponderMove: (e, g) => inspectAt(localX(e)),
-    onPanResponderRelease: (e, g) => { if (Math.abs(g.dx) <= 5) inspectAt(localX(e)); },
+    onPanResponderMove: (e, g) => {
+      const touches = touchPoints(e);
+      const startWindow = gestureWindow.current;
+      const domain = domainWindowRef.current;
+      if (!startWindow || !domain) return;
+      if (touches.length >= 2) {
+        const distance = touchDistance(touches);
+        if (distance < 1) return;
+        const midpoint = (localTouchX(touches[0]!) + localTouchX(touches[1]!)) / 2;
+        if (!pinchStart.current) {
+          const ratio = Math.max(0, Math.min(1, (midpoint - PAD.left) / Math.max(1, plotWidth - PAD.left - PAD.right)));
+          pinchStart.current = { distance, anchor: startWindow.start + ratio * (startWindow.end - startWindow.start), window: startWindow };
+        } else {
+          const start = pinchStart.current;
+          setZoomWindow(moon1ZoomWindow(start.window, start.distance / distance, start.anchor, domain));
+          setSelection(null);
+        }
+        gestureMoved.current = true;
+      } else if (Math.abs(g.dx) > 4 && Math.abs(g.dx) >= Math.abs(g.dy)) {
+        setZoomWindow(moon1PanWindow(startWindow, g.dx, plotWidthRef.current - PAD.left - PAD.right, domain));
+        setSelection(null);
+        gestureMoved.current = true;
+      }
+    },
+    onPanResponderRelease: (e, g) => {
+      if (!gestureMoved.current && Math.abs(g.dx) <= 6) {
+        const x = localX(e), now = Date.now();
+        if (now - lastTapAt.current < 320) {
+          setZoomWindow(null); setSelection(null); lastTapAt.current = 0;
+        } else { lastTapAt.current = now; inspectAtRef.current(x); }
+      }
+      gestureWindow.current = null; pinchStart.current = null;
+    },
     onPanResponderTerminationRequest: () => true,
     onShouldBlockNativeResponder: () => false,
-  }), [rangeWindow]);
+  }), []);
   const selectedPoint = selection?.kind === "point" ? visiblePoints[selection.index] : undefined;
+  const selectedTrade = selection?.kind === "trade" ? selection.trade : undefined;
   const selectedSignals = selectedPoint ? history.filter(sig => sig.confirmationSession === selectedPoint.sessionDate) : [];
   const positionOnDate = selectedPoint
     ? history.filter(sig => sig.executionSession <= selectedPoint.sessionDate)
@@ -349,10 +470,25 @@ export function Moon1StrategyDashboard({
         right={<Text style={[s.smallText, { color: colors.mutedForeground }]}>{visiblePoints.length.toLocaleString()} sessions</Text>} />
       <View style={s.rangeRow}>
         {(["1Y", "3Y", "5Y", "ALL"] as ChartRange[]).map(r => <Pressable key={r} testID={`moon1-chart-range-${r}`}
-          accessibilityRole="button" accessibilityState={{ selected: range === r }} onPress={() => { setRange(r); setSelection(null); }}
+          accessibilityRole="button" accessibilityLabel={r === "ALL" ? "Show full history" : `Show ${r} range`}
+          accessibilityState={{ selected: range === r }} onPress={() => selectRange(r)}
           style={[s.rangeButton, { borderColor: range === r ? colors.gold : colors.border, backgroundColor: range === r ? colors.secondary : colors.muted }]}>
           <Text style={[s.rangeText, { color: range === r ? colors.foreground : colors.mutedForeground }]}>{r === "ALL" ? "FULL HISTORY" : r}</Text>
         </Pressable>)}
+      </View>
+      <View style={s.chartTools}>
+        <Text style={[s.gestureHint, { color: colors.mutedForeground }]}>Drag to pan · pinch to zoom · double tap to reset</Text>
+        <View style={s.chartToolButtons}>
+          <Pressable testID="moon1-chart-zoom-out" accessibilityRole="button" accessibilityLabel="Zoom out"
+            accessibilityState={{ disabled: !activeWindow || !domainWindow || (activeWindow.start <= domainWindow.start && activeWindow.end >= domainWindow.end) }}
+            disabled={!activeWindow || !domainWindow || (activeWindow.start <= domainWindow.start && activeWindow.end >= domainWindow.end)}
+            onPress={() => zoomAtAnchor(2)} style={[s.chartTool, { borderColor: colors.border }]}><Feather name="minus" size={15} color={colors.foreground} /></Pressable>
+          <Pressable testID="moon1-chart-zoom-in" accessibilityRole="button" accessibilityLabel="Zoom in"
+            onPress={() => zoomAtAnchor(0.5)} style={[s.chartTool, { borderColor: colors.border }]}><Feather name="plus" size={15} color={colors.foreground} /></Pressable>
+          <Pressable testID="moon1-chart-reset-zoom" accessibilityRole="button" accessibilityLabel="Reset zoom"
+            onPress={() => { setZoomWindow(null); setSelection(null); }}
+            style={[s.resetChart, { borderColor: colors.border }]}><Feather name="rotate-ccw" size={12} color={colors.foreground} /><Text style={[s.resetText, { color: colors.foreground }]}>Reset</Text></Pressable>
+        </View>
       </View>
       {dashboard?.historyStatus === "stale" && <Text testID="moon1-chart-stale" style={[s.chartNotice, { color: colors.gradeCaution }]}>
         Stale chart source · last completed session {dateLabel(points.at(-1)?.sessionDate)}
@@ -372,8 +508,13 @@ export function Moon1StrategyDashboard({
               if (Math.abs(x - touchStartX.current) >= 7) return;
               const y = e.nativeEvent.locationY ?? 0;
               const cluster = visibleClusters.find(item => item.positions.some(marker => Math.hypot(marker.x - x, marker.y - y) < 16));
-              if (cluster) setSelection({ kind: "signals", signals: cluster.signals });
-              else inspectAt(x);
+              const now = Date.now();
+              if (now - lastTapAt.current < 320) { setZoomWindow(null); setSelection(null); lastTapAt.current = 0; }
+              else {
+                lastTapAt.current = now;
+                if (cluster) setSelection({ kind: "signals", signals: cluster.signals });
+                else inspectAt(x);
+              }
             }}>
             <Svg width={plotWidth} height={CHART_H + PAD.top + PAD.bottom}>
               {[0, .25, .5, .75, 1].map(f => {
@@ -402,6 +543,17 @@ export function Moon1StrategyDashboard({
                   <Path d={path} fill={color} stroke={colors.background} strokeWidth={0.7} />
                 </React.Fragment>;
               })}
+              {executionEvents.filter(event => dayTime(event.date) >= rangeWindow!.start && dayTime(event.date) <= rangeWindow!.end
+                && (event.type === "BUY" ? visibility.buy : visibility.sell))
+                .map((event, i) => {
+                  const x = geometry.xFor(event.date);
+                  const y = CHART_H + PAD.top - 4;
+                  const tone = event.type === "BUY" ? colors.buyColor : colors.sellColor;
+                  return <React.Fragment key={`moon1-execution-${event.date}-${event.type}-${i}`}>
+                    <Line x1={x} y1={y - 10} x2={x} y2={y + 2} stroke={tone} strokeWidth={1.1} />
+                    <Circle cx={x} cy={y - 10} r={2.5} fill={tone} />
+                  </React.Fragment>;
+                })}
               {selectedPoint && <Circle cx={geometry.xFor(selectedPoint.sessionDate)} cy={geometry.yFor(selectedPoint.vooClose)} r={3} fill={colors.foreground} stroke={colors.background} strokeWidth={1} />}
             </Svg>
           </View>
@@ -414,6 +566,7 @@ export function Moon1StrategyDashboard({
               onPress={() => setVisibility(previous => ({ ...previous, buy: !previous.buy }))} />
             <SeriesToggle testID="moon1-chart-toggle-sell" label="SELL markers" enabled={visibility.sell} color={colors.sellColor} colors={colors}
               onPress={() => setVisibility(previous => ({ ...previous, sell: !previous.sell }))} />
+            <View style={s.executionLegend}><View style={[s.executionLegendDot, { backgroundColor: colors.primary }]} /><Text style={[s.seriesToggleText, { color: colors.mutedForeground }]}>Saved next-open dates</Text></View>
           </View>
           {selectedPoint && <View testID="moon1-chart-inspector" style={[s.inspector, { borderColor: colors.border, backgroundColor: colors.muted }]}>
             <View style={s.inspectorHead}><Text style={[s.signalTitle, { color: colors.foreground }]}>{dateLabel(selectedPoint.sessionDate)}</Text>
@@ -434,6 +587,20 @@ export function Moon1StrategyDashboard({
             <View style={s.inspectorHead}><Text style={[s.signalTitle, { color: colors.foreground }]}>Saved signal detail</Text>
               <Pressable testID="moon1-chart-signal-detail-close" accessibilityRole="button" accessibilityLabel="Close signal detail" onPress={() => setSelection(selectedPoint ? { kind: "point", index: selection.signals[0] ? Math.max(0, visiblePoints.findIndex(p => p.sessionDate === selection.signals[0]!.confirmationSession)) : 0 } : null)}><Feather name="x" size={15} color={colors.mutedForeground} /></Pressable></View>
             {selection.signals.map(signal => <SignalCard key={signal.signalId} signal={signal} colors={colors} />)}
+          </View>}
+          {selectedTrade && <View testID="moon1-chart-trade-detail" accessibilityRole="summary" style={[s.inspector, { borderColor: selectedTrade.type === "BUY" ? colors.buyColor : colors.sellColor, backgroundColor: colors.muted }]}>
+            <View style={s.inspectorHead}>
+              <Text style={[s.signalTitle, { color: colors.foreground }]}>Saved {selectedTrade.type} execution · {dateLabel(selectedTrade.executionSession)}</Text>
+              <Pressable testID="moon1-chart-trade-detail-close" accessibilityRole="button" accessibilityLabel="Close trade details" onPress={() => setSelection(null)}><Feather name="x" size={15} color={colors.mutedForeground} /></Pressable>
+            </View>
+            <View style={s.dataGrid}>
+              <Metric label="Confirmed" value={dateLabel(selectedTrade.confirmationSession)} colors={colors} />
+              <Metric label="Execution session" value={dateLabel(selectedTrade.executionSession)} colors={colors} />
+              <Metric label="Recorded fill" value={money(selectedTrade.executionPrice)} colors={colors} />
+              <Metric label="Position change" value={`100% ${selectedTrade.previousPosition} → 100% ${selectedTrade.newPosition}`} colors={colors} />
+              <Metric label="Model value after fill" value={money(selectedTrade.modelValueAfterExecution)} colors={colors} />
+            </View>
+            <Text style={[s.smallText, { color: colors.mutedForeground, marginTop: 7 }]}>Saved MOON 1 paper execution record. No win/loss outcome is inferred.</Text>
           </View>}
         </>}
       <Text style={[s.smallText, { color: colors.mutedForeground, marginTop: 8 }]}>SMA100 values and signal markers are only shown when present in saved dashboard history.</Text>
@@ -459,13 +626,23 @@ export function Moon1StrategyDashboard({
       </Pressable>
       {signalHistoryExpanded && (
         <View testID="moon1-signal-history-content" style={s.accordionContent}>
+          <View testID="moon1-signal-history-year-filters" style={s.yearFilters}>
+            {["ALL", ...signalYears].map(year => <Pressable key={year} testID={`moon1-signal-history-year-${year}`}
+              accessibilityRole="button" accessibilityState={{ selected: historyYear === year }}
+              onPress={() => setHistoryYear(year)} style={[s.yearChip, { borderColor: historyYear === year ? colors.gold : colors.border, backgroundColor: historyYear === year ? colors.secondary : "transparent" }]}>
+              <Text style={[s.yearChipText, { color: historyYear === year ? colors.foreground : colors.mutedForeground }]}>{year === "ALL" ? "All years" : year}</Text>
+            </Pressable>)}
+          </View>
           {history.length
             ? history.slice().sort((a, b) => b.confirmationSession.localeCompare(a.confirmationSession) || b.signalId - a.signalId)
-              .map(signal => <SignalCard key={signal.signalId} signal={signal} colors={colors} />)
+              .filter(signal => historyYear === "ALL" || signal.confirmationSession.startsWith(historyYear))
+              .map(signal => <SignalHistoryRow key={signal.signalId} signal={signal} colors={colors} onPress={() => focusSignal(signal)} />)
             : <View style={s.emptyLedger}>
               <Feather name="inbox" size={18} color={colors.mutedForeground} />
               <Text style={[s.smallText, { color: colors.mutedForeground }]}>No saved signals in the dashboard history.</Text>
             </View>}
+          {history.length > 0 && historyYear !== "ALL" && !history.some(signal => signal.confirmationSession.startsWith(historyYear)) &&
+            <Text style={[s.smallText, { color: colors.mutedForeground }]}>No saved signal transitions for {historyYear}.</Text>}
         </View>
       )}
     </View>
@@ -517,9 +694,19 @@ export function Moon1StrategyDashboard({
 
     <View style={[s.panel, { borderColor: colors.border, backgroundColor: colors.card }]}>
       <SectionTitle eyebrow="EXECUTION RECORD" title={`Paper trades · ${trades.length}`} colors={colors} />
-      {trades.length ? trades.slice().sort((a, b) => b.executionSession.localeCompare(a.executionSession) || b.tradeId - a.tradeId).map(trade =>
-        <TradeRow key={trade.tradeId} trade={trade} colors={colors} />)
+      <View testID="moon1-trade-history-year-filters" style={s.yearFilters}>
+        {["ALL", ...tradeYears].map(year => <Pressable key={year} testID={`moon1-trade-history-year-${year}`}
+          accessibilityRole="button" accessibilityState={{ selected: tradeHistoryYear === year }}
+          onPress={() => setTradeHistoryYear(year)} style={[s.yearChip, { borderColor: tradeHistoryYear === year ? colors.gold : colors.border, backgroundColor: tradeHistoryYear === year ? colors.secondary : "transparent" }]}>
+          <Text style={[s.yearChipText, { color: tradeHistoryYear === year ? colors.foreground : colors.mutedForeground }]}>{year === "ALL" ? "All years" : year}</Text>
+        </Pressable>)}
+      </View>
+      {trades.length ? trades.slice().sort((a, b) => b.executionSession.localeCompare(a.executionSession) || b.tradeId - a.tradeId)
+        .filter(trade => tradeHistoryYear === "ALL" || trade.executionSession.startsWith(tradeHistoryYear))
+        .map(trade => <TradeRow key={trade.tradeId} trade={trade} colors={colors} onPress={() => focusTrade(trade)} />)
         : <View style={s.emptyLedger}><Feather name="activity" size={18} color={colors.mutedForeground} /><Text style={[s.smallText, { color: colors.mutedForeground }]}>No simulated executions recorded.</Text></View>}
+      {trades.length > 0 && tradeHistoryYear !== "ALL" && !trades.some(trade => trade.executionSession.startsWith(tradeHistoryYear)) &&
+        <Text style={[s.smallText, { color: colors.mutedForeground, paddingVertical: 8 }]}>No saved executions for {tradeHistoryYear}.</Text>}
       <Text style={[s.ruleNote, { color: colors.mutedForeground, borderTopColor: colors.border }]}>Fills are recorded at the next regular session open. No brokerage orders, cash, partial allocations, or protective stops.</Text>
     </View>
 
@@ -553,9 +740,11 @@ export function Moon1StrategyDashboard({
   </View>;
 }
 
-function TradeRow({ trade, colors }: { trade: Moon1TradeHistoryEntry; colors: ColorScheme }) {
+function TradeRow({ trade, colors, onPress }: { trade: Moon1TradeHistoryEntry; colors: ColorScheme; onPress: () => void }) {
   const tone = trade.type === "BUY" ? colors.buyColor : colors.sellColor;
-  return <View testID={`moon1-trade-${trade.tradeId}`} style={[s.tradeRow, { borderTopColor: colors.border }]}>
+  return <Pressable testID={`moon1-trade-${trade.tradeId}`} accessibilityRole="button"
+    accessibilityLabel={`Inspect saved ${trade.type} execution on ${trade.executionSession}`} onPress={onPress}
+    style={[s.tradeRow, { borderTopColor: colors.border }]}>
     <View style={[s.tradeType, { borderColor: tone }]}><Text style={[s.tradeTypeText, { color: tone }]}>{trade.type}</Text></View>
     <View style={{ flex: 1 }}>
       <Text style={[s.toggleTitle, { color: colors.foreground }]}>{trade.previousPosition} → {trade.newPosition}</Text>
@@ -566,7 +755,7 @@ function TradeRow({ trade, colors }: { trade: Moon1TradeHistoryEntry; colors: Co
       <Text style={[s.tradePrice, { color: colors.foreground }]}>{money(trade.executionPrice)}</Text>
       <Text style={[s.smallText, { color: colors.mutedForeground }]}>{dateLabel(trade.executionSession)}</Text>
     </View>
-  </View>;
+  </Pressable>;
 }
 
 const s = StyleSheet.create({
@@ -601,6 +790,12 @@ const s = StyleSheet.create({
   rangeRow: { flexDirection: "row", gap: 5, marginBottom: 7 },
   rangeButton: { flex: 1, minHeight: 31, borderWidth: StyleSheet.hairlineWidth, borderRadius: 6, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
   rangeText: { fontSize: 9, fontWeight: "700", letterSpacing: 0.45 },
+  chartTools: { minHeight: 34, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 5, marginBottom: 5 },
+  gestureHint: { flex: 1, fontSize: 9, lineHeight: 13 },
+  chartToolButtons: { flexDirection: "row", alignItems: "center", gap: 5 },
+  chartTool: { width: 31, height: 31, borderWidth: StyleSheet.hairlineWidth, borderRadius: 7, alignItems: "center", justifyContent: "center" },
+  resetChart: { height: 31, borderWidth: StyleSheet.hairlineWidth, borderRadius: 7, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 7 },
+  resetText: { fontSize: 9, fontWeight: "700" },
   chartNotice: { fontSize: 10, marginBottom: 5, fontWeight: "600" },
   chartEmpty: { minHeight: 180, borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, alignItems: "center", justifyContent: "center", padding: 20, gap: 7 },
   skeletonLine: { height: 7, width: "78%", borderRadius: 4, marginVertical: 3 },
@@ -608,6 +803,8 @@ const s = StyleSheet.create({
   seriesToggle: { minHeight: 30, flexDirection: "row", alignItems: "center", gap: 5, borderWidth: StyleSheet.hairlineWidth, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 4 },
   seriesSwatch: { width: 8, height: 8, borderRadius: 4 },
   seriesToggleText: { fontSize: 9, fontWeight: "600" },
+  executionLegend: { minHeight: 30, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 4 },
+  executionLegendDot: { width: 6, height: 6, borderRadius: 3 },
   inspector: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, marginTop: 9, padding: 10 },
   inspectorHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
   dataGrid: { flexDirection: "row", flexWrap: "wrap", rowGap: 10, marginTop: 4 },
@@ -624,6 +821,15 @@ const s = StyleSheet.create({
   ruleNote: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 8, paddingTop: 8, fontSize: 10, lineHeight: 15 },
   emptyLedger: { alignItems: "center", justifyContent: "center", padding: 14, gap: 6 },
   tradeRow: { borderTopWidth: StyleSheet.hairlineWidth, flexDirection: "row", gap: 8, alignItems: "center", paddingVertical: 9 },
+  historyRow: { minHeight: 57, borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 7 },
+  historyType: { minWidth: 40, borderWidth: 1, borderRadius: 5, alignItems: "center", paddingVertical: 4, paddingHorizontal: 5 },
+  historyTypeText: { fontSize: 9, fontWeight: "800", letterSpacing: 0.3 },
+  historyMain: { flex: 1, minWidth: 0, gap: 2 },
+  historyEnd: { alignItems: "flex-end", gap: 1 },
+  historyExecLabel: { fontSize: 7, fontWeight: "700", letterSpacing: 0.6 },
+  yearFilters: { flexDirection: "row", flexWrap: "wrap", gap: 5, marginBottom: 7 },
+  yearChip: { minHeight: 28, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, alignItems: "center", justifyContent: "center", paddingHorizontal: 9 },
+  yearChipText: { fontSize: 9, fontWeight: "700" },
   tradeType: { borderWidth: 1, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 3 },
   tradeTypeText: { fontSize: 8, fontWeight: "800" },
   tradePrice: { fontSize: 11, fontWeight: "700", fontVariant: ["tabular-nums"] },

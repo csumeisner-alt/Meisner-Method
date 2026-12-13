@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const screen = readFileSync(new URL("../components/Moon1StrategyDashboard.tsx", import.meta.url), "utf8");
+const chartModel = readFileSync(new URL("../lib/moon1ChartModel.ts", import.meta.url), "utf8");
 const parent = readFileSync(new URL("../app/operation-fast-and-furious.tsx", import.meta.url), "utf8");
 const push = readFileSync(new URL("../hooks/usePushNotifications.ts", import.meta.url), "utf8");
 
@@ -17,11 +18,29 @@ test("MOON 1 consumes its own protected dashboard and notification preferences",
 test("MOON 1 ranges only filter display data and retain full history", () => {
   assert.match(screen, /useState<ChartRange>\("1Y"\)/);
   assert.match(screen, /\["1Y", "3Y", "5Y", "ALL"\]/);
-  assert.match(screen, /range === "ALL"/);
   assert.match(screen, /FULL HISTORY/);
   assert.match(screen, /points\.filter/);
+  assert.match(chartModel, /range === "ALL"/);
+  assert.match(screen, /moon1RangePreservingAnchor/);
   assert.doesNotMatch(screen, /calculateSma|replayMoon1|generateSignal/);
   assert.match(screen, /const sma100|p\.sma100/);
+});
+
+test("MOON 1 chart has independent navigation controls, reset and saved-date links", () => {
+  for (const id of ["zoom-in", "zoom-out", "reset-zoom", "clear-selection"]) {
+    assert.match(screen, new RegExp(`moon1-chart-${id}`));
+  }
+  assert.match(screen, /moon1PanWindow/);
+  assert.match(screen, /moon1ZoomWindow/);
+  assert.match(screen, /touchDistance/);
+  assert.match(screen, /lastTapAt\.current < 320/);
+  assert.match(screen, /moon1-signal-history-year-filters/);
+  assert.match(screen, /moon1-trade-history-year-filters/);
+  assert.match(screen, /onPress=\{\(\) => focusSignal\(signal\)\}/);
+  assert.match(screen, /onPress=\{\(\) => focusTrade\(trade\)\}/);
+  assert.match(screen, /moon1-chart-trade-detail/);
+  assert.match(screen, /No win\/loss outcome is inferred/);
+  assert.doesNotMatch(screen, /afterburner1-|AfterburnerBacktest|winningTrades|losingTrades/);
 });
 
 test("MOON 1 marker clusters keep saved coordinates and individual ledger access", () => {
