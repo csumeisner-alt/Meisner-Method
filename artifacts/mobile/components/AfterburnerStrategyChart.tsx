@@ -39,6 +39,7 @@ import {
   savedPositionAt,
   sessionTime,
   signalsOnDate,
+  tradeAllSignalsVisible,
   tradeHasVisibleSignal,
   zoomChartWindow,
   type ChartMarkerFilter,
@@ -301,11 +302,14 @@ export const AfterburnerStrategyChart = forwardRef<AfterburnerStrategyChartHandl
       const right = Math.min(domain.end, Math.max(...dates) + 25 * DAY);
       const span = Math.max(right - left, Math.min(60 * DAY, domain.end - domain.start));
       const startTime = Math.max(domain.start, Math.min(domain.end - span, (left + right - span) / 2));
+      if (!tradeAllSignalsVisible([trade.buySignalId, trade.sellSignalId], visibleSignalIds)) {
+        setFilter("all");
+      }
       setRange("ALL");
       setZoomWindow({ start: startTime, end: startTime + span });
       setSelection({ kind: "trade", trade });
       onSelectTrade?.(trade);
-    }, [domain, onSelectTrade]);
+    }, [domain, onSelectTrade, visibleSignalIds]);
     useImperativeHandle(forwardedRef, () => ({ focusTrade }), [focusTrade]);
 
     const touchList = (event: GestureResponderEvent) => (
@@ -443,10 +447,19 @@ export const AfterburnerStrategyChart = forwardRef<AfterburnerStrategyChartHandl
           {visibility.close && <Path d={mainGeoSafe.closePath} stroke={colors.foreground} strokeWidth={1.9} fill="none" strokeLinejoin="round" />}
           {confirmationMarkers.map(({ signal, x, y }) => {
             const color = signal.type === "BUY" ? colors.buyColor : colors.sellColor;
-            return <Circle key={`confirmation-signal-${signal.signalId}`}
-              testID={`afterburner1-confirmation-signal-${signal.signalId}`}
-              accessibilityLabel={`Saved ${signal.type} signal confirmed ${signal.confirmationSession}`}
-              cx={x} cy={y} r={3.5} fill={color} stroke={colors.background} strokeWidth={1.2} />;
+            const active = selectedTradeIds.has(signal.signalId);
+            return (
+              <React.Fragment key={`confirmation-signal-${signal.signalId}`}>
+                {active && (
+                  <Circle cx={x} cy={y} r={7} fill={color} fillOpacity={0.22}
+                    stroke={colors.foreground} strokeOpacity={0.75} strokeWidth={1.3} />
+                )}
+                <Circle
+                  testID={`afterburner1-confirmation-signal-${signal.signalId}`}
+                  accessibilityLabel={`Saved ${signal.type} signal confirmed ${signal.confirmationSession}`}
+                  cx={x} cy={y} r={3.5} fill={color} stroke={colors.background} strokeWidth={1.2} />
+              </React.Fragment>
+            );
           })}
           <Rect x={left} y={EXECUTION_PANE_TOP} width={plotWidth} height={CHART_EXECUTION_PANE_HEIGHT}
             rx={5} fill={colors.muted} fillOpacity={0.28} />
@@ -467,7 +480,7 @@ export const AfterburnerStrategyChart = forwardRef<AfterburnerStrategyChartHandl
           ))}
         </>
       );
-    }, [mainGeoSafe, tradeGeo, window, colors, visibility, confirmationMarkers]);
+    }, [mainGeoSafe, tradeGeo, window, colors, visibility, confirmationMarkers, selectedTradeIds]);
 
     const markerLayer = useMemo(() => {
       if (!tradeGeo) return null;

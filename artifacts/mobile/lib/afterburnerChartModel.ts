@@ -149,6 +149,14 @@ export function tradeHasVisibleSignal(
   return signalIds.some((signalId) => signalId != null && visibleSignalIds.has(signalId));
 }
 
+export function tradeAllSignalsVisible(
+  signalIds: readonly (number | null)[],
+  visibleSignalIds: ReadonlySet<number>,
+): boolean {
+  const present = signalIds.filter((signalId): signalId is number => signalId != null);
+  return present.length > 0 && present.every((signalId) => visibleSignalIds.has(signalId));
+}
+
 /**
  * Places trade markers on their exact next-session SPXL open in a separate
  * price pane so those fills never distort the VOO/SMA price scale.

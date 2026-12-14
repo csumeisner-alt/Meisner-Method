@@ -329,10 +329,20 @@ export function Moon1StrategyDashboard({
     setZoomWindow(span >= domainWindow.end - domainWindow.start ? null : { start, end: start + span });
   };
   const focusSignal = (signal: Moon1SignalHistoryEntry) => {
+    setVisibility(previous => (
+      signal.type === "BUY"
+        ? (previous.buy ? previous : { ...previous, buy: true })
+        : (previous.sell ? previous : { ...previous, sell: true })
+    ));
     focusDate(signal.confirmationSession);
     setSelection({ kind: "signals", signals: [signal] });
   };
   const focusTrade = (trade: Moon1TradeHistoryEntry) => {
+    setVisibility(previous => (
+      trade.type === "BUY"
+        ? (previous.buy ? previous : { ...previous, buy: true })
+        : (previous.sell ? previous : { ...previous, sell: true })
+    ));
     focusDate(trade.executionSession);
     setSelection({ kind: "trade", trade });
   };
