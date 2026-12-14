@@ -4602,7 +4602,10 @@ export default function PaperScreen() {
 
       {activeChallengeEnrollment && (
         <PaperEventLiveNotice
-          enrollment={activeChallengeEnrollment}
+          eventId={activeChallengeEnrollment.eventId}
+          eventType={activeChallengeEnrollment.eventType}
+          startingBalance={activeChallengeEnrollment.startingBalance}
+          accountId={activeChallengeEnrollment.accountId}
           hasCurrentEventEnrollment={hasCurrentEventEnrollment}
           isEventAccountActive={isEventAccountActive}
           lightningEntryFailure={lightningEntryFailure}

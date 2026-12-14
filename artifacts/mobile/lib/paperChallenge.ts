@@ -22,7 +22,8 @@ import {
 } from './paperChallengeCalendar.ts';
 
 export const PAPER_CHALLENGE_STORAGE_KEY = '@stocksense/paper_events_v1';
-export const PAPER_EVENT_LIVE_NOTICE_DISMISSAL_PREFIX = '@stocksense/paper_event_live_notice_dismissal_v1';
+export const PAPER_EVENT_LIVE_NOTICE_DISMISSAL_PREFIX = '@stocksense/paper_event_live_notice_dismissal_v2';
+const LEGACY_PAPER_EVENT_LIVE_NOTICE_DISMISSAL_PREFIX = '@stocksense/paper_event_live_notice_dismissal_v1';
 export const PAPER_CHALLENGE_STARTING_BALANCE = 100_000;
 export const LIGHTNING_ROUND_STARTING_BALANCE = 100_000;
 export const GREEN_BULL_STARTING_BALANCE = 500_000;
@@ -307,15 +308,18 @@ type PaperChallengeStorage = {
 
 type PaperEventLiveNoticeStorage = Pick<PaperChallengeStorage, 'getItem' | 'setItem'>;
 
-export function getPaperEventLiveNoticeDismissalKey(accountId: string, eventId: string): string | null {
-  if (!accountId || !eventId) return null;
-  return `${PAPER_EVENT_LIVE_NOTICE_DISMISSAL_PREFIX}:${encodeURIComponent(accountId)}:${encodeURIComponent(eventId)}`;
+export function getPaperEventLiveNoticeDismissalKey(eventId: string): string | null {
+  if (!eventId) return null;
+  return `${PAPER_EVENT_LIVE_NOTICE_DISMISSAL_PREFIX}:${encodeURIComponent(eventId)}`;
 }
 
-export function isDismissiblePaperEventLiveNotice(eventType: PaperChallengeEventType | undefined): boolean {
-  return eventType === 'event-arena'
-    || eventType === 'one-stock-challenge'
-    || eventType === 'lightning-round';
+export function getLegacyPaperEventLiveNoticeDismissalKey(accountId: string, eventId: string): string | null {
+  if (!accountId || !eventId) return null;
+  return `${LEGACY_PAPER_EVENT_LIVE_NOTICE_DISMISSAL_PREFIX}:${encodeURIComponent(accountId)}:${encodeURIComponent(eventId)}`;
+}
+
+export function isDismissiblePaperEventLiveNotice(_eventType: PaperChallengeEventType | undefined): boolean {
+  return true;
 }
 
 export function shouldShowPaperEventLiveNotice(
@@ -326,10 +330,14 @@ export function shouldShowPaperEventLiveNotice(
 }
 
 export async function loadPaperEventLiveNoticeDismissal(
-  storage: Pick<PaperEventLiveNoticeStorage, 'getItem'>,
+  storage: PaperEventLiveNoticeStorage,
   key: string,
+  legacyKey?: string | null,
 ): Promise<boolean> {
-  return (await storage.getItem(key)) === 'dismissed';
+  if ((await storage.getItem(key)) === 'dismissed') return true;
+  if (!legacyKey || (await storage.getItem(legacyKey)) !== 'dismissed') return false;
+  await storage.setItem(key, 'dismissed');
+  return true;
 }
 
 export async function persistPaperEventLiveNoticeDismissal(

@@ -17,8 +17,8 @@ const require = createRequire(import.meta.url);
 const reactNativeWebEntry = require.resolve("react-native-web", { paths: [mobileDir] });
 const delay = (ms) => new Promise((resolveDelay) => setTimeout(resolveDelay, ms));
 const selector = (testID) => `[data-testid=${JSON.stringify(testID)}]`;
-const noticeStorageKey = (accountId, eventId) =>
-  `@stocksense/paper_event_live_notice_dismissal_v1:${encodeURIComponent(accountId)}:${encodeURIComponent(eventId)}`;
+const noticeStorageKey = (eventId) =>
+  `@stocksense/paper_event_live_notice_dismissal_v2:${encodeURIComponent(eventId)}`;
 
 function browserExecutable() {
   if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
@@ -141,7 +141,7 @@ async function clickTestID(browser, testID) {
   assert.equal(clicked, true, `Expected ${testID} to be rendered and clickable.`);
 }
 
-test("One-Stock and Event Arena notice dismissal survives reload and stays account/event scoped", async () => {
+test("event notice dismissal survives reload and is shared across accounts per event", async () => {
   const bundle = await buildFixture();
   const server = createServer((request, response) => {
     if (request.url === "/bundle.js") {
@@ -196,19 +196,19 @@ test("One-Stock and Event Arena notice dismissal survives reload and stays accou
     true, "The One-Stock reminder should be shown before dismissal.");
 
     const closeButton = await browser.evaluate(`(() => {
-      const button = document.querySelector('[aria-label="Dismiss Event Arena live notice"]');
+      const button = document.querySelector('[aria-label="Dismiss live event notice"]');
       return button ? { role: button.getAttribute("role"), label: button.getAttribute("aria-label") } : null;
     })()`);
-    assert.deepEqual(closeButton, { role: "button", label: "Dismiss Event Arena live notice" });
+    assert.deepEqual(closeButton, { role: "button", label: "Dismiss live event notice" });
     const clickedAccessibleClose = await browser.evaluate(`(() => {
-      const button = document.querySelector('[aria-label="Dismiss Event Arena live notice"]');
+      const button = document.querySelector('[aria-label="Dismiss live event notice"]');
       if (!button) return false;
       button.click();
       return true;
     })()`);
     assert.equal(clickedAccessibleClose, true, "The accessible close button should be clickable.");
     await waitFor(browser,
-      `localStorage.getItem(${JSON.stringify(`__async_storage__:${noticeStorageKey("paper-event:account-a", "2026-11-16")}`)}) === "dismissed"`,
+      `localStorage.getItem(${JSON.stringify(`__async_storage__:${noticeStorageKey("2026-11-16")}`)}) === "dismissed"`,
       "Pressing the close button did not persist the dismissal.");
     await waitFor(browser,
       `!document.querySelector(${JSON.stringify(selector("paper-event-live-banner"))})`,
@@ -218,10 +218,10 @@ test("One-Stock and Event Arena notice dismissal survives reload and stays accou
     await waitFor(browser,
       `!!document.querySelector(${JSON.stringify(selector("paper-event-notice-fixture-ready"))})`,
       "The notice fixture did not restart.");
-    const keyAfterRestart = noticeStorageKey("paper-event:account-a", "2026-11-16");
+    const keyAfterRestart = noticeStorageKey("2026-11-16");
     await waitFor(browser,
       `window.__paperEventNoticeStorageReads?.includes(${JSON.stringify(keyAfterRestart)})`,
-      "The restarted app did not reload the saved dismissal for the same account and event.");
+      "The restarted app did not reload the saved dismissal for the event.");
     assert.equal(await browser.evaluate(
       `!!document.querySelector(${JSON.stringify(selector("paper-event-live-banner"))})`),
     false, "The dismissed notice should remain hidden after a full page reload.");
@@ -232,25 +232,28 @@ test("One-Stock and Event Arena notice dismissal survives reload and stays accou
       "Changing the event should show its separate notice.");
     await clickTestID(browser, "select-account-b");
     await waitFor(browser,
-      `window.__paperEventNoticeStorageReads?.includes(${JSON.stringify(noticeStorageKey("paper-event:account-b", "2026-11-23"))})`,
-      "Switching accounts should load the selected account's dismissal state.");
+      `window.__paperEventNoticeStorageReads?.includes(${JSON.stringify(noticeStorageKey("2026-11-23"))})`,
+      "Switching accounts should load the event-wide dismissal state.");
     assert.ok(await browser.evaluate(
       `!!document.querySelector(${JSON.stringify(selector("paper-event-live-banner"))})`),
-      "The new account and event should show their own notice.");
+      "A different, undismissed event should still show its notice.");
 
     await clickTestID(browser, "select-account-a");
     await clickTestID(browser, "select-event-1");
     await waitFor(browser,
       `window.__paperEventNoticeStorageReads?.filter(key => key === ${JSON.stringify(keyAfterRestart)}).length >= 2`,
-      "Returning to the original account and event should reload its dismissal.");
+      "Returning to the original event should reload its dismissal.");
     assert.equal(await browser.evaluate(
       `!!document.querySelector(${JSON.stringify(selector("paper-event-live-banner"))})`),
     false, "The original account and event should still have its notice dismissed.");
 
     await clickTestID(browser, "select-account-b");
     await waitFor(browser,
-      `!!document.querySelector(${JSON.stringify(selector("paper-event-live-banner"))})`,
-      "Switching to a different account for the original event should show its notice.");
+      `window.__paperEventNoticeStorageReads?.filter(key => key === ${JSON.stringify(keyAfterRestart)}).length >= 3`,
+      "Switching accounts should reload the same event-wide dismissal.");
+    assert.equal(await browser.evaluate(
+      `!!document.querySelector(${JSON.stringify(selector("paper-event-live-banner"))})`),
+    false, "The event dismissal should remain hidden across portfolio accounts.");
   } finally {
     browser?.close();
     chrome.kill("SIGTERM");

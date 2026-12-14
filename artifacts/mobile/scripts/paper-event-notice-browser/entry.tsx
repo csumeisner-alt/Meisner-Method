@@ -39,11 +39,12 @@ function EventNoticeFixture() {
         </TouchableOpacity>
       </View>
       <PaperEventLiveNotice
-        enrollment={enrollment}
+        eventId={eventId}
+        eventType={enrollment.eventType}
+        startingBalance={enrollment.startingBalance}
+        accountId={accountId}
         hasCurrentEventEnrollment={false}
         isEventAccountActive
-        lightningEntryFailure=""
-        onSwitchToPaperEventAccount={() => {}}
       />
     </View>
   );

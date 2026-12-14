@@ -20,6 +20,7 @@ import {
   PAPER_CHALLENGE_ARTWORK_IDS,
   getPaperChallengeReminders,
   getPaperEventLiveNoticeDismissalKey,
+  getLegacyPaperEventLiveNoticeDismissalKey,
   getCurrentUserEventArenaRank,
   getPaperChallengeWindow,
   getLightningRoundWindow,
@@ -63,47 +64,53 @@ import {
   hasEventAverageCostFallback,
 } from '../paperChallengeAllocation.ts';
 
-test('Event Arena live notice dismissal persists per account and event only', async () => {
+test('Event Arena live notice dismissal is shared across accounts but stays per event', async () => {
   const storage = new Map<string, string>();
   const storagePort = {
     getItem: async (key: string) => storage.get(key) ?? null,
     setItem: async (key: string, value: string) => { storage.set(key, value); },
   };
-  const firstAccountEvent = getPaperEventLiveNoticeDismissalKey('paper-event:account-a', '2026-11-16');
-  const otherAccountEvent = getPaperEventLiveNoticeDismissalKey('paper-event:account-b', '2026-11-16');
-  const laterEvent = getPaperEventLiveNoticeDismissalKey('paper-event:account-a', '2026-11-23');
+  const firstEvent = getPaperEventLiveNoticeDismissalKey('2026-11-16');
+  const sameEvent = getPaperEventLiveNoticeDismissalKey('2026-11-16');
+  const laterEvent = getPaperEventLiveNoticeDismissalKey('2026-11-23');
 
-  assert.ok(firstAccountEvent);
-  assert.ok(otherAccountEvent);
+  assert.ok(firstEvent);
+  assert.ok(sameEvent);
   assert.ok(laterEvent);
-  assert.notEqual(firstAccountEvent, otherAccountEvent);
-  assert.notEqual(firstAccountEvent, laterEvent);
-  assert.equal(await loadPaperEventLiveNoticeDismissal(storagePort, firstAccountEvent), false);
+  assert.equal(firstEvent, sameEvent);
+  assert.notEqual(firstEvent, laterEvent);
+  assert.equal(await loadPaperEventLiveNoticeDismissal(storagePort, firstEvent), false);
 
-  await persistPaperEventLiveNoticeDismissal(storagePort, firstAccountEvent);
-  assert.equal(await loadPaperEventLiveNoticeDismissal(storagePort, firstAccountEvent), true);
+  await persistPaperEventLiveNoticeDismissal(storagePort, firstEvent);
+  assert.equal(await loadPaperEventLiveNoticeDismissal(storagePort, sameEvent), true);
   const restartedStoragePort = {
     getItem: async (key: string) => storage.get(key) ?? null,
+    setItem: async (key: string, value: string) => { storage.set(key, value); },
   };
-  assert.equal(await loadPaperEventLiveNoticeDismissal(restartedStoragePort, firstAccountEvent), true);
-  assert.equal(await loadPaperEventLiveNoticeDismissal(storagePort, otherAccountEvent), false);
+  assert.equal(await loadPaperEventLiveNoticeDismissal(restartedStoragePort, firstEvent), true);
   assert.equal(await loadPaperEventLiveNoticeDismissal(storagePort, laterEvent), false);
-  assert.equal(getPaperEventLiveNoticeDismissalKey('', '2026-11-16'), null);
-  assert.equal(getPaperEventLiveNoticeDismissalKey('paper-event:account-a', ''), null);
+  assert.equal(getPaperEventLiveNoticeDismissalKey(''), null);
+
+  const legacyKey = getLegacyPaperEventLiveNoticeDismissalKey('paper-event:account-a', '2026-11-23');
+  assert.ok(legacyKey);
+  await persistPaperEventLiveNoticeDismissal(storagePort, legacyKey);
+  assert.equal(await loadPaperEventLiveNoticeDismissal(storagePort, laterEvent, legacyKey), true);
+  assert.equal(storage.get(laterEvent), 'dismissed');
 });
 
-test('Lightning and standard Event Arena notices can be dismissed', () => {
-  assert.equal(isDismissiblePaperEventLiveNotice('event-arena'), true);
-  assert.equal(isDismissiblePaperEventLiveNotice('one-stock-challenge'), true);
-  assert.equal(isDismissiblePaperEventLiveNotice('lightning-round'), true);
+test('every Event Arena event type can use a dismissible live notice', () => {
   for (const eventType of [
+    'event-arena',
+    'one-stock-challenge',
+    'lightning-round',
     'penny-stock-mayhem',
     'green-bull-championship',
     'bear-market-mayhem',
     'mountain-championship',
   ] as const) {
-    assert.equal(isDismissiblePaperEventLiveNotice(eventType), false, `${eventType} stays unchanged`);
+    assert.equal(isDismissiblePaperEventLiveNotice(eventType), true, `${eventType} can be dismissed`);
   }
+  assert.equal(isDismissiblePaperEventLiveNotice(undefined), true);
 });
 
 test('Lightning live notice is hidden on its active account but available elsewhere', () => {

@@ -20,6 +20,7 @@ import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { useRetainedTabScroll } from '@/lib/useRetainedTabScroll';
 import { PortfolioLineChart } from '@/components/PaperCharts';
 import { EventArenaReminderControls } from '@/components/EventArenaReminderControls';
+import { PaperEventLiveNotice } from '@/components/PaperEventLiveNotice';
 import type { PaperChallengeEnrollment, PaperChallengeWindow } from '@/lib/paperChallenge';
 import type {
   EventArenaCountdown,
@@ -235,6 +236,17 @@ export function EventArenaOverview({
         testID="event-arena-overview"
       >
       <View style={{ width: contentWidth }}>
+        {livePhase === 'active' && (
+          <PaperEventLiveNotice
+            eventId={event.id}
+            eventType={event.eventType}
+            startingBalance={event.startingBalance ?? enrollment?.startingBalance}
+            accountId={enrollment?.accountId}
+            hasCurrentEventEnrollment={joined}
+            isEventAccountActive={false}
+            onSwitchToPaperEventAccount={onOpenTrades}
+          />
+        )}
         <View style={styles.topline}>
           <View style={styles.brandMark}>
             {isPennyStockMayhem

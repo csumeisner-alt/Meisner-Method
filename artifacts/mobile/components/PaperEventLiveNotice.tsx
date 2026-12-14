@@ -14,28 +14,35 @@ import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { INITIAL_BALANCE } from '@/lib/paperMath';
 import {
   getPaperEventLiveNoticeDismissalKey,
+  getLegacyPaperEventLiveNoticeDismissalKey,
   isDismissiblePaperEventLiveNotice,
   loadPaperEventLiveNoticeDismissal,
   ONE_STOCK_CHALLENGE_REJECTION_MESSAGE,
   ONE_STOCK_CHALLENGE_RULE_COPY,
   persistPaperEventLiveNoticeDismissal,
   shouldShowPaperEventLiveNotice,
-  type PaperChallengeEnrollment,
+  type PaperChallengeEventType,
 } from '@/lib/paperChallenge';
 
 type Props = {
-  enrollment: PaperChallengeEnrollment;
+  eventId: string;
+  eventType: PaperChallengeEventType | undefined;
+  startingBalance?: number | null;
+  accountId?: string | null;
   hasCurrentEventEnrollment: boolean;
   isEventAccountActive: boolean;
-  lightningEntryFailure: string;
-  onSwitchToPaperEventAccount: () => void;
+  lightningEntryFailure?: string;
+  onSwitchToPaperEventAccount?: () => void;
 };
 
 export function PaperEventLiveNotice({
-  enrollment,
+  eventId,
+  eventType,
+  startingBalance,
+  accountId,
   hasCurrentEventEnrollment,
   isEventAccountActive,
-  lightningEntryFailure,
+  lightningEntryFailure = '',
   onSwitchToPaperEventAccount,
 }: Props) {
   const colors = useColors();
@@ -44,10 +51,13 @@ export function PaperEventLiveNotice({
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [dismissing, setDismissing] = useState(false);
   const motion = useRef(new Animated.Value(1)).current;
-  const dismissalKey = isDismissiblePaperEventLiveNotice(enrollment.eventType)
-    ? getPaperEventLiveNoticeDismissalKey(enrollment.accountId, enrollment.eventId)
+  const dismissalKey = isDismissiblePaperEventLiveNotice(eventType)
+    ? getPaperEventLiveNoticeDismissalKey(eventId)
     : null;
-  const shouldDisplayNotice = shouldShowPaperEventLiveNotice(enrollment.eventType, isEventAccountActive);
+  const legacyDismissalKey = accountId
+    ? getLegacyPaperEventLiveNoticeDismissalKey(accountId, eventId)
+    : null;
+  const shouldDisplayNotice = shouldShowPaperEventLiveNotice(eventType, isEventAccountActive);
   const showNotice = dismissalKey === null
     || (loadedKey === dismissalKey && dismissedKey !== dismissalKey);
 
@@ -62,7 +72,7 @@ export function PaperEventLiveNotice({
     }
 
     setLoadedKey(null);
-    void loadPaperEventLiveNoticeDismissal(AsyncStorage, dismissalKey)
+    void loadPaperEventLiveNoticeDismissal(AsyncStorage, dismissalKey, legacyDismissalKey)
       .then((dismissed) => {
         if (cancelled) return;
         setDismissedKey(dismissed ? dismissalKey : null);
@@ -74,7 +84,7 @@ export function PaperEventLiveNotice({
         setLoadedKey(dismissalKey);
       });
     return () => { cancelled = true; };
-  }, [dismissalKey, motion]);
+  }, [dismissalKey, legacyDismissalKey, motion]);
 
   const dismissNotice = () => {
     if (!dismissalKey || dismissing) return;
@@ -85,7 +95,7 @@ export function PaperEventLiveNotice({
         setDismissedKey(dismissalKey);
       } catch {
         motion.setValue(1);
-        Alert.alert('Could not dismiss notice', 'The Event Arena notice is unchanged. Please try again.');
+        Alert.alert('Could not dismiss notice', 'The live event notice is unchanged. Please try again.');
       } finally {
         setDismissing(false);
       }
@@ -141,19 +151,25 @@ export function PaperEventLiveNotice({
           fontSize: 11,
           letterSpacing: 0.7,
         }, dismissalKey ? { flex: 1 } : null]}>
-          {enrollment.eventType === 'lightning-round'
+          {eventType === 'lightning-round'
             ? 'LIGHTNING ROUND IS LIVE'
-            : enrollment.eventType === 'penny-stock-mayhem'
+            : eventType === 'penny-stock-mayhem'
               ? 'PENNY STOCK MAYHEM IS LIVE'
-              : enrollment.eventType === 'one-stock-challenge'
-                ? 'THE ONE-STOCK CHALLENGE IS LIVE' : 'EVENT ARENA IS LIVE'}
+              : eventType === 'one-stock-challenge'
+                ? 'THE ONE-STOCK CHALLENGE IS LIVE'
+                : eventType === 'green-bull-championship'
+                  ? 'GREEN BULL CHAMPIONSHIP IS LIVE'
+                  : eventType === 'bear-market-mayhem'
+                    ? 'BEAR MARKET MAYHEM IS LIVE'
+                    : eventType === 'mountain-championship'
+                      ? 'MOUNTAIN CHAMPIONSHIP IS LIVE' : 'EVENT ARENA IS LIVE'}
         </Text>
         {dismissalKey && (
           <TouchableOpacity
             testID="dismiss-paper-event-live-banner"
             accessibilityRole="button"
-            accessibilityLabel="Dismiss Event Arena live notice"
-            accessibilityHint="Hides this notice for this Event Arena account and event"
+            accessibilityLabel="Dismiss live event notice"
+            accessibilityHint="Hides this notice for this event across Event Arena and portfolio views"
             disabled={dismissing}
             onPress={dismissNotice}
             hitSlop={8}
@@ -164,31 +180,33 @@ export function PaperEventLiveNotice({
         )}
       </View>
       <Text style={{ color: colors.foreground, fontFamily: 'Inter_600SemiBold', fontSize: 12, lineHeight: 17, marginTop: 7 }}>
-        {enrollment.eventType === 'lightning-round'
+        {eventType === 'lightning-round'
           ? 'LIGHTNING ROUND · SHARED EVENT ARENA ACCOUNT'
-          : enrollment.eventType === 'penny-stock-mayhem'
+          : eventType === 'penny-stock-mayhem'
             ? 'PENNY STOCK MAYHEM · $100,000 STARTING CAPITAL · STOCKS & ETFs UNDER $20'
-            : enrollment.eventType === 'one-stock-challenge'
+            : eventType === 'one-stock-challenge'
               ? 'THE ONE-STOCK CHALLENGE · $100,000 STARTING CAPITAL'
-          : enrollment.eventType === 'green-bull-championship'
+          : eventType === 'green-bull-championship'
             ? 'GREEN BULL CHAMPIONSHIP · $500,000 STARTING CAPITAL'
-            : enrollment.eventType === 'bear-market-mayhem'
-              ? `BEAR MARKET MAYHEM · $${(enrollment.startingBalance ?? INITIAL_BALANCE).toLocaleString('en-US', { maximumFractionDigits: 0 })} STARTING CAPITAL`
-              : `EVENT ARENA · $${(enrollment.startingBalance ?? INITIAL_BALANCE).toLocaleString('en-US', { maximumFractionDigits: 0 })} STARTING CAPITAL`}
+            : eventType === 'bear-market-mayhem'
+              ? `BEAR MARKET MAYHEM · $${(startingBalance ?? INITIAL_BALANCE).toLocaleString('en-US', { maximumFractionDigits: 0 })} STARTING CAPITAL`
+              : eventType === 'mountain-championship'
+                ? `MOUNTAIN CHAMPIONSHIP · $${(startingBalance ?? INITIAL_BALANCE).toLocaleString('en-US', { maximumFractionDigits: 0 })} STARTING CAPITAL`
+                : `EVENT ARENA · $${(startingBalance ?? INITIAL_BALANCE).toLocaleString('en-US', { maximumFractionDigits: 0 })} STARTING CAPITAL`}
       </Text>
       <Text style={{ color: colors.mutedForeground, fontFamily: 'Inter_400Regular', fontSize: 11, lineHeight: 16, marginTop: 4 }}>
-        {enrollment.eventType === 'lightning-round'
+        {eventType === 'lightning-round'
           ? 'Your shared Event Arena account was reset to $100,000 before this round. Only this round’s tagged trades count toward its score; completed Lightning results remain saved. The round closes 24 hours after it opens.'
-          : enrollment.eventType === 'one-stock-challenge'
+          : eventType === 'one-stock-challenge'
             ? ONE_STOCK_CHALLENGE_RULE_COPY
-            : `Trade only in your separate ${enrollment.eventType === 'penny-stock-mayhem' ? 'Penny Stock Mayhem' : 'Event Arena'} account. This paper championship closes Friday at 4:00 p.m. ET.`}
+            : `Trade only in your separate ${eventType === 'penny-stock-mayhem' ? 'Penny Stock Mayhem' : 'Event Arena'} account. This paper championship closes Friday at 4:00 p.m. ET.`}
       </Text>
-      {enrollment.eventType === 'penny-stock-mayhem' && (
+      {eventType === 'penny-stock-mayhem' && (
         <Text style={{ color: colors.mutedForeground, fontFamily: 'Inter_400Regular', fontSize: 11, lineHeight: 16, marginTop: 4 }}>
           Long buys require a verified stock or ETF, a quote below $20, and a final fill below $20. Sells and reductions are unrestricted. Existing short-selling rules are unchanged.
         </Text>
       )}
-      {enrollment.eventType === 'one-stock-challenge' && (
+      {eventType === 'one-stock-challenge' && (
         <Text
           testID="one-stock-live-reminder"
           accessibilityLabel={ONE_STOCK_CHALLENGE_REJECTION_MESSAGE}
@@ -197,7 +215,7 @@ export function PaperEventLiveNotice({
           ONE PARTICIPANT. ONE STOCK. ONE OPEN POSITION. Close your current position before selecting a different stock or ETF.
         </Text>
       )}
-      {enrollment.eventType === 'lightning-round' && lightningEntryFailure ? (
+      {eventType === 'lightning-round' && lightningEntryFailure ? (
         <Text
           testID="lightning-round-entry-failure"
           accessibilityRole="alert"
@@ -206,7 +224,7 @@ export function PaperEventLiveNotice({
           NOT ENTERED — {lightningEntryFailure}
         </Text>
       ) : null}
-      {hasCurrentEventEnrollment && !isEventAccountActive && (
+      {hasCurrentEventEnrollment && !isEventAccountActive && onSwitchToPaperEventAccount && (
         <TouchableOpacity
           testID="switch-to-paper-event-account"
           accessibilityRole="button"

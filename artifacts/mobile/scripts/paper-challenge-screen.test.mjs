@@ -71,16 +71,18 @@ assert.match(screen, /testID=\{isEventAcct \? 'active-paper-event-account'/);
 assert.match(eventLiveNotice, /GREEN BULL CHAMPIONSHIP · \$500,000 STARTING CAPITAL/);
 assert.match(eventLiveNotice, /EVENT ARENA · \$\$\{/);
 assert.match(screen, /testID="paper-event-account-badge"/);
-assert.match(screen, /<PaperEventLiveNotice[\s\S]*?enrollment=\{activeChallengeEnrollment\}/);
-assert.match(eventLiveNotice, /getPaperEventLiveNoticeDismissalKey\(enrollment\.accountId, enrollment\.eventId\)/);
-assert.match(eventLiveNotice, /isDismissiblePaperEventLiveNotice\(enrollment\.eventType\)/);
-assert.match(eventLiveNotice, /loadPaperEventLiveNoticeDismissal\(AsyncStorage, dismissalKey\)/);
+assert.match(screen, /<PaperEventLiveNotice[\s\S]*?eventId=\{activeChallengeEnrollment\.eventId\}/);
+assert.match(eventLiveNotice, /getPaperEventLiveNoticeDismissalKey\(eventId\)/);
+assert.match(eventLiveNotice, /getLegacyPaperEventLiveNoticeDismissalKey\(accountId, eventId\)/);
+assert.match(eventLiveNotice, /isDismissiblePaperEventLiveNotice\(eventType\)/);
+assert.match(eventLiveNotice, /loadPaperEventLiveNoticeDismissal\(AsyncStorage, dismissalKey, legacyDismissalKey\)/);
 assert.match(eventLiveNotice, /persistPaperEventLiveNoticeDismissal\(AsyncStorage, dismissalKey\)/);
-assert.match(eventLiveNotice, /shouldShowPaperEventLiveNotice\(enrollment\.eventType, isEventAccountActive\)/);
+assert.match(eventLiveNotice, /shouldShowPaperEventLiveNotice\(eventType, isEventAccountActive\)/);
 assert.match(eventLiveNotice, /if \(!shouldDisplayNotice \|\| !showNotice\) return null/);
 assert.match(eventLiveNotice, /testID="paper-event-live-banner"/);
-assert.match(eventLiveNotice, /testID="dismiss-paper-event-live-banner"[\s\S]*?accessibilityLabel="Dismiss Event Arena live notice"[\s\S]*?width: 44, height: 44/);
+assert.match(eventLiveNotice, /testID="dismiss-paper-event-live-banner"[\s\S]*?accessibilityLabel="Dismiss live event notice"[\s\S]*?width: 44, height: 44/);
 assert.match(eventLiveNotice, /duration: 180/);
+assert.match(eventArenaOverview, /livePhase === 'active' && \([\s\S]*?<PaperEventLiveNotice[\s\S]*?eventId=\{event\.id\}/);
 assert.match(screen, /testID="paper-account-hero"[\s\S]*?<PaperEventArenaDashboard/);
 assert.ok(screen.indexOf('testID="paper-account-hero"') < screen.indexOf('<PaperEventLiveNotice'));
 assert.doesNotMatch(eventLiveNotice, /activePaperEvent|PAPER_CHALLENGE_STORAGE_KEY|installationId/);
@@ -2089,12 +2091,13 @@ test("Event Arena overview shows concise special rules only for restricted event
   assert.match(challenge, /artworkId === 'mountain-summit'[\s\S]*?startingBalance: PAPER_CHALLENGE_STARTING_BALANCE/);
 });
 
-test("Lightning and One-Stock live notices can be dismissed per event", () => {
-  assert.match(challenge, /eventType === 'event-arena'[\s\S]*eventType === 'one-stock-challenge'[\s\S]*eventType === 'lightning-round'/);
+test("All event types share live notice dismissal by event ID", () => {
+  assert.match(challenge, /isDismissiblePaperEventLiveNotice\(_eventType: PaperChallengeEventType \| undefined\): boolean \{\s*return true;/);
   assert.match(challenge, /eventType !== 'lightning-round' \|\| !isEventAccountActive/);
-  assert.match(eventLiveNotice, /isDismissiblePaperEventLiveNotice\(enrollment\.eventType\)/);
-  assert.match(eventLiveNotice, /getPaperEventLiveNoticeDismissalKey\(enrollment\.accountId, enrollment\.eventId\)/);
+  assert.match(eventLiveNotice, /isDismissiblePaperEventLiveNotice\(eventType\)/);
+  assert.match(eventLiveNotice, /getPaperEventLiveNoticeDismissalKey\(eventId\)/);
   assert.match(eventLiveNotice, /testID="dismiss-paper-event-live-banner"/);
+  assert.match(eventLiveNotice, /across Event Arena and portfolio views/);
   assert.match(eventLiveNotice, /persistPaperEventLiveNoticeDismissal\(AsyncStorage, dismissalKey\)/);
 });
 

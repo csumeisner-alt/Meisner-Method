@@ -282,6 +282,7 @@ test('Event Arena is a dedicated destination with separate competition sections'
   assert.match(lightningInvitation, /testID="event-arena-header-alias"/);
   assert.match(lightningInvitation, /\{alias \|\| 'MEISNER'\}/);
   assert.match(overview, /testID="event-arena-sticky-action"/);
+  assert.match(overview, /livePhase === 'active' && \([\s\S]*?<PaperEventLiveNotice[\s\S]*?eventId=\{event\.id\}/);
   assert.match(screen, /sortPaperChallengeHistory\(store\.history, sortMode\)/);
   assert.match(screen, /accountData\.transactions[\s\S]*item\.accountId === eventAccountId/);
   assert.match(screen, /event-arena-trades-awaiting-start/);
