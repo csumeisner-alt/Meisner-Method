@@ -39,6 +39,7 @@ import {
   savedPositionAt,
   sessionTime,
   signalsOnDate,
+  tradeHasVisibleSignal,
   zoomChartWindow,
   type ChartMarkerFilter,
   type ChartRange,
@@ -129,13 +130,14 @@ export const AfterburnerStrategyChart = forwardRef<AfterburnerStrategyChartHandl
         : null,
       [ledger, markerDetails, availableDates, window, width, filter],
     );
-    const confirmationMarkers = useMemo(() => {
-      if (!mainGeo) return [];
-      const visibleSignalIds = new Set(
-        filterChartSignals(ledger, markerDetails, filter).map((signal) => signal.signalId),
-      );
-      return mainGeo.markers.filter((marker) => visibleSignalIds.has(marker.signal.signalId));
-    }, [mainGeo, ledger, markerDetails, filter]);
+    const visibleSignalIds = useMemo(
+      () => new Set(filterChartSignals(ledger, markerDetails, filter).map((signal) => signal.signalId)),
+      [ledger, markerDetails, filter],
+    );
+    const confirmationMarkers = useMemo(
+      () => mainGeo?.markers.filter((marker) => visibleSignalIds.has(marker.signal.signalId)) ?? [],
+      [mainGeo, visibleSignalIds],
+    );
     const geoRef = useRef(mainGeo);
     geoRef.current = mainGeo;
     const tradeGeoRef = useRef(tradeGeo);
@@ -400,6 +402,11 @@ export const AfterburnerStrategyChart = forwardRef<AfterburnerStrategyChartHandl
     const selectedTradeIds = selection?.kind === "trade"
       ? new Set([selection.trade.buySignalId, selection.trade.sellSignalId].filter((id): id is number => id != null))
       : new Set<number>();
+    const selectedTradeVisible = selection?.kind !== "trade"
+      || tradeHasVisibleSignal(
+        [selection.trade.buySignalId, selection.trade.sellSignalId],
+        visibleSignalIds,
+      );
 
     const staticLayer = useMemo(() => {
       if (!mainGeoSafe || !window) return null;
@@ -524,7 +531,7 @@ export const AfterburnerStrategyChart = forwardRef<AfterburnerStrategyChartHandl
     }
 
     const selectedX = selectedPoint ? mainGeoSafe!.xForTime(sessionTime(selectedPoint.sessionDate)) : null;
-    const filteredOutOfRange = Math.max(0, tradeGeo!.inRangeSignals.length - tradeGeo!.visibleSignals.length);
+    const filteredSignalCount = Math.max(0, tradeGeo!.inRangeSignals.length - tradeGeo!.visibleSignals.length);
 
     return (
       <View testID="afterburner1-voo-chart" accessibilityLabel="VOO and SMA100 with SPXL next-open trade markers">
@@ -590,8 +597,9 @@ export const AfterburnerStrategyChart = forwardRef<AfterburnerStrategyChartHandl
           </Svg>
         </View>
         <View style={styles.legendRow} accessibilityLabel="Chart series legend">
-          <Text style={[styles.markerCount, { color: colors.mutedForeground }]}>
-            {tradeGeo!.markers.length} executions shown · {tradeGeo!.unalignedSignals.length + filteredOutOfRange} hidden
+          <Text testID="afterburner-chart-marker-summary" style={[styles.markerCount, { color: colors.mutedForeground }]}>
+            {confirmationMarkers.length} signal dots · {tradeGeo!.markers.length} execution arrows
+            {filter !== "all" ? ` · ${filter[0]!.toUpperCase()}${filter.slice(1)} filter · ${filteredSignalCount} hidden` : ""}
           </Text>
         </View>
         <ChartSeriesToggles visibility={visibility} colors={colors}
@@ -606,7 +614,7 @@ export const AfterburnerStrategyChart = forwardRef<AfterburnerStrategyChartHandl
             onClose={() => setSelection(null)}
           />
         )}
-        {selection?.kind === "trade" && (
+        {selection?.kind === "trade" && selectedTradeVisible && (
           <TradeDetailPanel trade={selection.trade} colors={colors} onClose={() => setSelection(null)} />
         )}
         {selection?.kind === "cluster" && (

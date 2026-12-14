@@ -6,7 +6,7 @@ import {
   CHART_PADDING, CHART_RANGES, DEFAULT_CHART_VISIBILITY,
   buildChartGeometry, buildTradeMarkerGeometry, clusterChartMarkers, filterChartSignals,
   nearestPointIndex, orderedChartPoints, panChartWindow, pointsInWindow, rangeWindow,
-  rangeWindowPreservingAnchor, savedPositionAt, sessionTime, signalsOnDate, zoomChartWindow,
+  rangeWindowPreservingAnchor, savedPositionAt, sessionTime, signalsOnDate, tradeHasVisibleSignal, zoomChartWindow,
   type ChartPoint, type ChartSignal,
 } from "../afterburnerChartModel.ts";
 
@@ -151,6 +151,11 @@ test("trade filters use paired outcomes and keep unresolved signals in the open 
   assert.deepEqual(filterChartSignals(sample, outcomes, "open").map((signal) => signal.signalId), [sample[3]!.signalId]);
   assert.ok(filterChartSignals(sample, outcomes, "buy").every((signal) => signal.type === "BUY"));
   assert.ok(filterChartSignals(sample, outcomes, "sell").every((signal) => signal.type === "SELL"));
+  const visibleWinners = new Set(filterChartSignals(sample, outcomes, "winners").map((signal) => signal.signalId));
+  assert.equal(tradeHasVisibleSignal([sample[2]!.signalId, sample[3]!.signalId], visibleWinners), false,
+    "a losing trade detail cannot remain visible under the winners filter");
+  assert.equal(tradeHasVisibleSignal([sample[0]!.signalId, sample[1]!.signalId], visibleWinners), true,
+    "either visible signal keeps its paired trade detail available");
 });
 
 test("execution markers use the exact next-open date and price in the separate SPXL pane", () => {

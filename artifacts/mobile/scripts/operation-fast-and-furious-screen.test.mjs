@@ -205,6 +205,8 @@ test("dashboard and chart adapt to compact mobile widths", () => {
   assert.match(chart, /buildTradeMarkerGeometry/);
   assert.match(chart, /filterChartSignals/);
   assert.match(chart, /afterburner1-confirmation-signal-/);
+  assert.match(chart, /selectedTradeVisible/);
+  assert.match(chart, /afterburner-chart-marker-summary/);
   assert.doesNotMatch(chart, /fullChartLabels/);
   assert.match(chart, /onTouchStart/);
   assert.match(chart, /onTouchEnd/);
