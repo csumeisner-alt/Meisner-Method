@@ -203,6 +203,9 @@ test("dashboard and chart adapt to compact mobile widths", () => {
   const chart = readSource("../components/AfterburnerStrategyChart.tsx");
   assert.match(chart, /buildChartGeometry/);
   assert.match(chart, /buildTradeMarkerGeometry/);
+  assert.match(chart, /filterChartSignals/);
+  assert.match(chart, /afterburner1-confirmation-signal-/);
+  assert.doesNotMatch(chart, /fullChartLabels/);
   assert.match(chart, /onTouchStart/);
   assert.match(chart, /onTouchEnd/);
   assert.match(chart, /focusTrade/);

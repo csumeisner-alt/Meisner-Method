@@ -68,7 +68,7 @@ test("range subtraction clamps leap dates and empty inputs safely", () => {
   assert.ok(Number.isNaN(sessionTime("nonsense")));
 });
 
-test("triangle anchor geometry equals the exact saved date and VOO price, never a lane or centroid", () => {
+test("signal dot geometry equals the exact saved date and VOO price, never a lane or centroid", () => {
   const geometry = buildChartGeometry(ordered, audit, all, 334, 256);
   for (const marker of geometry.markers) {
     const expectedX = CHART_PADDING.left + (sessionTime(marker.signal.confirmationSession) - all.start) / (all.end - all.start) * geometry.plotWidth;

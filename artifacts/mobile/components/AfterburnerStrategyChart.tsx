@@ -30,6 +30,7 @@ import {
   DEFAULT_CHART_VISIBILITY,
   buildChartGeometry,
   buildTradeMarkerGeometry,
+  filterChartSignals,
   nearestPointIndex,
   orderedChartPoints,
   panChartWindow,
@@ -128,6 +129,13 @@ export const AfterburnerStrategyChart = forwardRef<AfterburnerStrategyChartHandl
         : null,
       [ledger, markerDetails, availableDates, window, width, filter],
     );
+    const confirmationMarkers = useMemo(() => {
+      if (!mainGeo) return [];
+      const visibleSignalIds = new Set(
+        filterChartSignals(ledger, markerDetails, filter).map((signal) => signal.signalId),
+      );
+      return mainGeo.markers.filter((marker) => visibleSignalIds.has(marker.signal.signalId));
+    }, [mainGeo, ledger, markerDetails, filter]);
     const geoRef = useRef(mainGeo);
     geoRef.current = mainGeo;
     const tradeGeoRef = useRef(tradeGeo);
@@ -426,6 +434,13 @@ export const AfterburnerStrategyChart = forwardRef<AfterburnerStrategyChartHandl
           ))}
           {visibility.sma && <Path d={mainGeoSafe.smaPath} stroke={colors.gold} strokeWidth={1.5} fill="none" strokeLinejoin="round" />}
           {visibility.close && <Path d={mainGeoSafe.closePath} stroke={colors.foreground} strokeWidth={1.9} fill="none" strokeLinejoin="round" />}
+          {confirmationMarkers.map(({ signal, x, y }) => {
+            const color = signal.type === "BUY" ? colors.buyColor : colors.sellColor;
+            return <Circle key={`confirmation-signal-${signal.signalId}`}
+              testID={`afterburner1-confirmation-signal-${signal.signalId}`}
+              accessibilityLabel={`Saved ${signal.type} signal confirmed ${signal.confirmationSession}`}
+              cx={x} cy={y} r={3.5} fill={color} stroke={colors.background} strokeWidth={1.2} />;
+          })}
           <Rect x={left} y={EXECUTION_PANE_TOP} width={plotWidth} height={CHART_EXECUTION_PANE_HEIGHT}
             rx={5} fill={colors.muted} fillOpacity={0.28} />
           <SvgText x={left} y={EXECUTION_PANE_TOP - 6} fontSize={9} fontWeight="600" fill={colors.mutedForeground}>
@@ -445,7 +460,7 @@ export const AfterburnerStrategyChart = forwardRef<AfterburnerStrategyChartHandl
           ))}
         </>
       );
-    }, [mainGeoSafe, tradeGeo, window, colors, visibility]);
+    }, [mainGeoSafe, tradeGeo, window, colors, visibility, confirmationMarkers]);
 
     const markerLayer = useMemo(() => {
       if (!tradeGeo) return null;
@@ -487,11 +502,6 @@ export const AfterburnerStrategyChart = forwardRef<AfterburnerStrategyChartHandl
     const span = window ? window.end - window.start : 0;
     const canZoomIn = span > 7 * DAY + 1;
     const canZoomOut = !!domain && !!window && (window.start > domain.start || window.end < domain.end);
-    const fullChartLabels = [
-      { key: "VOO", color: colors.foreground },
-      { key: "SMA100", color: colors.gold },
-    ];
-
     if (status === "checking") {
       return (
         <View testID="afterburner1-chart-checking" accessibilityLabel="Checking VOO chart data"
@@ -580,14 +590,8 @@ export const AfterburnerStrategyChart = forwardRef<AfterburnerStrategyChartHandl
           </Svg>
         </View>
         <View style={styles.legendRow} accessibilityLabel="Chart series legend">
-          {fullChartLabels.map((item) => (
-            <View key={item.key} style={styles.legendItem}>
-              <View style={[styles.legendLine, { backgroundColor: item.color }]} />
-              <Text style={[styles.legendText, { color: colors.mutedForeground }]}>{item.key}</Text>
-            </View>
-          ))}
           <Text style={[styles.markerCount, { color: colors.mutedForeground }]}>
-            {tradeGeo!.markers.length} shown · {tradeGeo!.unalignedSignals.length + filteredOutOfRange} hidden
+            {tradeGeo!.markers.length} executions shown · {tradeGeo!.unalignedSignals.length + filteredOutOfRange} hidden
           </Text>
         </View>
         <ChartSeriesToggles visibility={visibility} colors={colors}

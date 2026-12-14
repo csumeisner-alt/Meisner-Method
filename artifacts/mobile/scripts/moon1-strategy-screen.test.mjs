@@ -48,6 +48,8 @@ test("MOON 1 marker clusters keep saved coordinates and individual ledger access
   assert.match(screen, /pointByDate\.get\(signal\.confirmationSession\)/);
   assert.match(screen, /geometry\.xFor\(point\.sessionDate\)/);
   assert.match(screen, /geometry\.yFor\(point\.vooClose\)/);
+  assert.match(screen, /moon1-confirmation-signal-/);
+  assert.match(screen, /r=\{3\.5\} fill=\{color\}/);
   assert.match(screen, /Math\.abs\(g\.x - marker\.x\) < 13/);
   assert.match(screen, /signals: cluster\.signals\.filter/);
   assert.match(screen, /selection\.signals\.map\(signal => <SignalCard/);

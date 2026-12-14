@@ -45,7 +45,6 @@ type SeriesVisibility = { close: boolean; sma: boolean; buy: boolean; sell: bool
 
 const CHART_H = 270;
 const PAD = { left: 8, right: 48, top: 14, bottom: 28 };
-const TRI = 4;
 const money = (value: number | null | undefined) =>
   value == null || !Number.isFinite(value)
     ? "Unavailable"
@@ -534,13 +533,14 @@ export function Moon1StrategyDashboard({
               {visibility.sma && !!geometry.smaPath && <Path d={geometry.smaPath} stroke={colors.gold} strokeWidth={1.35} fill="none" strokeLinejoin="round" />}
               {selectedPoint && <Line x1={geometry.xFor(selectedPoint.sessionDate)} y1={PAD.top} x2={geometry.xFor(selectedPoint.sessionDate)} y2={CHART_H + PAD.top} stroke={colors.mutedForeground} strokeDasharray="3,3" strokeWidth={0.8} />}
               {visibleClusters.map((cluster, i) => {
-                const buy = cluster.signals[0]!.type === "BUY";
-                const color = buy ? colors.buyColor : colors.sellColor;
-                const path = buy ? `M${cluster.x},${cluster.y} L${cluster.x - TRI},${cluster.y + TRI * 1.6} L${cluster.x + TRI},${cluster.y + TRI * 1.6} Z`
-                  : `M${cluster.x},${cluster.y} L${cluster.x - TRI},${cluster.y - TRI * 1.6} L${cluster.x + TRI},${cluster.y - TRI * 1.6} Z`;
                 return <React.Fragment key={`mark-${i}`}>
-                  {cluster.signals.length > 1 && <Circle cx={cluster.x} cy={cluster.y} r={8} fill={color} fillOpacity={0.16} stroke={color} strokeOpacity={0.5} strokeWidth={0.7} />}
-                  <Path d={path} fill={color} stroke={colors.background} strokeWidth={0.7} />
+                  {cluster.positions.map(({ signal, x, y }) => {
+                    const color = signal.type === "BUY" ? colors.buyColor : colors.sellColor;
+                    return <Circle key={`moon1-confirmation-signal-${signal.signalId}`}
+                      testID={`moon1-confirmation-signal-${signal.signalId}`}
+                      accessibilityLabel={`Saved ${signal.type} signal confirmed ${signal.confirmationSession}`}
+                      cx={x} cy={y} r={3.5} fill={color} stroke={colors.background} strokeWidth={1.2} />;
+                  })}
                 </React.Fragment>;
               })}
               {executionEvents.filter(event => dayTime(event.date) >= rangeWindow!.start && dayTime(event.date) <= rangeWindow!.end
