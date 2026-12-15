@@ -67,7 +67,8 @@ const dayTime = (d: string) => {
   return Number.isFinite(n) && new Date(n).toISOString().slice(0, 10) === d ? n : NaN;
 };
 const sortedPoints = (points: readonly Point[]) => points
-  .filter(p => Number.isFinite(dayTime(p.sessionDate)) && Number.isFinite(p.vooClose) && p.vooClose > 0)
+  .filter(p => p != null && typeof p.sessionDate === "string"
+    && Number.isFinite(dayTime(p.sessionDate)) && Number.isFinite(p.vooClose) && p.vooClose > 0)
   .slice().sort((a, b) => a.sessionDate.localeCompare(b.sessionDate));
 
 function SectionTitle({ eyebrow, title, colors, right }: { eyebrow?: string; title: string; colors: ColorScheme; right?: React.ReactNode }) {
@@ -184,9 +185,29 @@ export function Moon1StrategyDashboard({
   const [tradeHistoryYear, setTradeHistoryYear] = useState("ALL");
   const [strategyRulesExpanded, setStrategyRulesExpanded] = useState(false);
   const plotWidth = Math.max(220, width - 36);
-  const points = useMemo(() => sortedPoints(dashboard?.chartPoints ?? []), [dashboard?.chartPoints]);
-  const history = dashboard?.signalHistory ?? [];
-  const trades = dashboard?.tradeHistory ?? [];
+  const points = useMemo(
+    () => sortedPoints(Array.isArray(dashboard?.chartPoints) ? dashboard.chartPoints : []),
+    [dashboard?.chartPoints],
+  );
+  const history = Array.isArray(dashboard?.signalHistory)
+    ? dashboard.signalHistory.filter(item => item != null && typeof item.confirmationSession === "string"
+      && typeof item.executionSession === "string" && Number.isFinite(item.signalId)
+      && (item.type === "BUY" || item.type === "SELL"))
+    : [];
+  const trades = Array.isArray(dashboard?.tradeHistory)
+    ? dashboard.tradeHistory.filter(item => item != null && typeof item.confirmationSession === "string"
+      && typeof item.executionSession === "string" && Number.isFinite(item.tradeId)
+      && (item.type === "BUY" || item.type === "SELL"))
+    : [];
+  const notificationPreferences = dashboard?.notificationPreferences;
+  const notificationDeliveryItems = Array.isArray(dashboard?.notificationDeliveryStatus?.items)
+    ? dashboard.notificationDeliveryStatus.items
+    : [];
+  const activeHealthIssue = dashboard?.activeHealthIssue
+    && typeof dashboard.activeHealthIssue.type === "string"
+    && typeof dashboard.activeHealthIssue.summary === "string"
+    ? dashboard.activeHealthIssue
+    : null;
   const signalYears = useMemo(() => [...new Set(history.map(item => item.confirmationSession.slice(0, 4)))].sort().reverse(), [history]);
   const tradeYears = useMemo(() => [...new Set(trades.map(item => item.executionSession.slice(0, 4)))].sort().reverse(), [trades]);
   const presetWindow = useMemo(() => moon1RangeWindow(points, range), [points, range]);
@@ -722,29 +743,29 @@ export function Moon1StrategyDashboard({
 
     <View style={[s.panel, { borderColor: colors.border, backgroundColor: colors.card }]}>
       <SectionTitle eyebrow="CONTROL ROOM" title="Notification settings" colors={colors} />
-      {dashboard ? <>
-        <ToggleRow testID="moon1-notifications-signals" label="Signal notifications" detail="Saved strategy BUY and SELL recommendations" enabled={dashboard.notificationPreferences.signalsEnabled} saving={notificationSaving} colors={colors}
-          onPress={() => onSetNotificationPreference("signalsEnabled", !dashboard.notificationPreferences.signalsEnabled)} />
-        <ToggleRow testID="moon1-notifications-health" label="Health notifications" detail="Source freshness and strategy health" enabled={dashboard.notificationPreferences.healthEnabled} saving={notificationSaving} colors={colors}
-          onPress={() => onSetNotificationPreference("healthEnabled", !dashboard.notificationPreferences.healthEnabled)} />
+      {dashboard && notificationPreferences ? <>
+        <ToggleRow testID="moon1-notifications-signals" label="Signal notifications" detail="Saved strategy BUY and SELL recommendations" enabled={notificationPreferences.signalsEnabled === true} saving={notificationSaving} colors={colors}
+          onPress={() => onSetNotificationPreference("signalsEnabled", notificationPreferences.signalsEnabled !== true)} />
+        <ToggleRow testID="moon1-notifications-health" label="Health notifications" detail="Source freshness and strategy health" enabled={notificationPreferences.healthEnabled === true} saving={notificationSaving} colors={colors}
+          onPress={() => onSetNotificationPreference("healthEnabled", notificationPreferences.healthEnabled !== true)} />
       </> : <Text style={[s.smallText, { color: colors.mutedForeground, paddingVertical: 12 }]}>Settings unavailable until the protected dashboard loads.</Text>}
       {notificationSaving && <Text testID="moon1-notification-saving" style={[s.smallText, { color: colors.primary, marginTop: 8 }]}>Saving preference…</Text>}
       {!!notificationError && <Text testID="moon1-notification-error" style={[s.errorText, { color: colors.destructive }]}>{notificationError}</Text>}
-      {dashboard?.activeHealthIssue && <View testID="moon1-active-health-issue" style={[s.healthIssue, { borderColor: colors.gradeCaution }]}>
+      {activeHealthIssue && <View testID="moon1-active-health-issue" style={[s.healthIssue, { borderColor: colors.gradeCaution }]}>
         <Feather name="alert-triangle" size={15} color={colors.gradeCaution} />
         <View style={{ flex: 1 }}>
-          <Text style={[s.toggleTitle, { color: colors.foreground }]}>{dashboard.activeHealthIssue.summary}</Text>
-          <Text style={[s.smallText, { color: colors.mutedForeground }]}>{dashboard.activeHealthIssue.type.replace(/_/g, " ")} · opened {stamp(dashboard.activeHealthIssue.openedAt)}</Text>
+          <Text style={[s.toggleTitle, { color: colors.foreground }]}>{activeHealthIssue.summary}</Text>
+          <Text style={[s.smallText, { color: colors.mutedForeground }]}>{activeHealthIssue.type.replace(/_/g, " ")} · opened {stamp(activeHealthIssue.openedAt)}</Text>
         </View>
       </View>}
-      {dashboard?.notificationDeliveryStatus.items.map((item, i) => <View key={`${item.category}-${item.updatedAt}-${i}`} style={[s.deliveryRow, { borderTopColor: colors.border }]}>
+      {notificationDeliveryItems.map((item, i) => <View key={`${item.category}-${item.updatedAt}-${i}`} style={[s.deliveryRow, { borderTopColor: colors.border }]}>
         <Feather name={item.status === "failed" ? "alert-circle" : "help-circle"} size={14} color={item.status === "failed" ? colors.destructive : colors.gradeCaution} />
         <View style={{ flex: 1 }}>
           <Text style={[s.toggleTitle, { color: colors.foreground }]}>{item.title}</Text>
           <Text style={[s.smallText, { color: colors.mutedForeground }]}>{item.category} notification · {stamp(item.updatedAt)}{item.lastError ? ` · ${item.lastError}` : ""}</Text>
         </View>
       </View>)}
-      {!!dashboard?.notificationDeliveryStatus.hasMore && <Text style={[s.smallText, { color: colors.mutedForeground, marginTop: 8 }]}>Additional delivery records are not included in this dashboard payload.</Text>}
+      {!!dashboard?.notificationDeliveryStatus?.hasMore && <Text style={[s.smallText, { color: colors.mutedForeground, marginTop: 8 }]}>Additional delivery records are not included in this dashboard payload.</Text>}
     </View>
 
   </View>;

@@ -232,6 +232,19 @@ export default function OperationFastAndFuriousScreen() {
           },
         },
       );
+      // The installed app and API can briefly be on different release versions.
+      // Keep an older/partial dashboard payload from reaching array-based views.
+      const quotes = Array.isArray(response?.quotes) ? response.quotes : [];
+      const chartPoints = Array.isArray(response?.chartPoints) ? response.chartPoints : [];
+      const signalHistory = Array.isArray(response?.signalHistory) ? response.signalHistory : [];
+      const backtest = response?.backtest && typeof response.backtest === 'object'
+        ? {
+          ...EMPTY_AFTERBURNER_BACKTEST,
+          ...response.backtest,
+          trades: Array.isArray(response.backtest.trades) ? response.backtest.trades : [],
+          signalMarkers: Array.isArray(response.backtest.signalMarkers) ? response.backtest.signalMarkers : [],
+        }
+        : EMPTY_AFTERBURNER_BACKTEST;
       const responseReceivedAt = timingNow();
       if (unlockTiming) {
         console.info('[afterburner-unlock-timing]', {
@@ -242,17 +255,20 @@ export default function OperationFastAndFuriousScreen() {
         });
       }
       void refreshDeliveryStatus(pinValue);
-      setQuotes(response.quotes);
-      setStrategy(response.strategy);
-      setChartStatus(response.chartStatus);
-      setChartPoints(response.chartPoints);
-      setSignalHistory(response.signalHistory);
-      setBacktest(response.backtest);
+      setQuotes(quotes);
+      setStrategy(response.strategy ?? null);
+      setChartStatus(response.chartStatus ?? 'unavailable');
+      setChartPoints(chartPoints);
+      setSignalHistory(signalHistory);
+      setBacktest(backtest);
       if (notificationMutationVersionRef.current === notificationVersion) {
-        setNotificationPreferences(response.notificationPreferences);
-        setNotificationPreferencesStatus(response.notificationPreferencesStatus);
+        setNotificationPreferences(response.notificationPreferences ?? {
+          signalsEnabled: false,
+          healthEnabled: false,
+        });
+        setNotificationPreferencesStatus(response.notificationPreferencesStatus ?? 'unavailable');
       }
-      const latestObservation = response.quotes
+      const latestObservation = quotes
         .map((quote) => quote.observedAt)
         .filter((value): value is string => value != null)
         .sort()
@@ -266,7 +282,7 @@ export default function OperationFastAndFuriousScreen() {
           networkApiMs: responseReceivedAt - requestStartedAt,
         };
       }
-      if (response.quotes.every((quote) => quote.currentPrice == null)) {
+      if (quotes.length === 0 || quotes.every((quote) => quote.currentPrice == null)) {
         setError('Live prices are temporarily unavailable. Try refreshing again.');
       }
       return true;

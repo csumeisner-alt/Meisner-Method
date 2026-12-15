@@ -63,6 +63,16 @@ const EXECUTION_PANE_TOP = CHART_PADDING.top + CHART_MAIN_PLOT_HEIGHT + CHART_EX
 const HIT_RADIUS = 19;
 const TRI = 6;
 const DAY = 86_400_000;
+const EMPTY_BACKTEST: AfterburnerBacktest = {
+  status: "unavailable",
+  startingCapital: 100_000,
+  sourceLabel: "Validated historical daily opens",
+  costLabel: "Transaction costs excluded",
+  latestPriceSession: null,
+  summary: null,
+  trades: [],
+  signalMarkers: [],
+};
 
 interface Props {
   width: number;
@@ -93,19 +103,24 @@ type NativeTouch = {
 
 export const AfterburnerStrategyChart = forwardRef<AfterburnerStrategyChartHandle, Props>(
   function AfterburnerStrategyChart(
-    { width, points, signals, backtest, colors, status = "available", onSelectTrade },
+    { width, points = [], signals = [], backtest = EMPTY_BACKTEST, colors, status = "available", onSelectTrade },
     forwardedRef,
   ) {
-    const ordered = useMemo(() => orderedChartPoints(points), [points]);
-    const ledger = signals as readonly LedgerSignal[];
+    const ordered = useMemo(
+      () => orderedChartPoints(Array.isArray(points) ? points.filter((point) => point != null) : []),
+      [points],
+    );
+    const ledger = (Array.isArray(signals) ? signals.filter((signal) => signal != null) : []) as readonly LedgerSignal[];
+    const backtestTrades = Array.isArray(backtest?.trades) ? backtest.trades : [];
+    const backtestSignalMarkers = Array.isArray(backtest?.signalMarkers) ? backtest.signalMarkers : [];
     const [range, setRange] = useState<ChartRange>("1Y");
     const [zoomWindow, setZoomWindow] = useState<ChartWindow | null>(null);
     const [visibility, setVisibility] = useState<ChartVisibility>(DEFAULT_CHART_VISIBILITY);
     const [filter, setFilter] = useState<ChartMarkerFilter>("all");
     const [selection, setSelection] = useState<Selection>(null);
     const markerDetails = useMemo(
-      () => new Map<number, TradeMarkerDetails>(backtest.signalMarkers.map((marker) => [marker.signalId, marker])),
-      [backtest.signalMarkers],
+      () => new Map<number, TradeMarkerDetails>(backtestSignalMarkers.map((marker) => [marker.signalId, marker])),
+      [backtestSignalMarkers],
     );
     const domain = useMemo(() => rangeWindow(ordered, "ALL"), [ordered]);
     const baseWindow = useMemo(() => rangeWindow(ordered, range), [ordered, range]);
@@ -189,7 +204,7 @@ export const AfterburnerStrategyChart = forwardRef<AfterburnerStrategyChartHandl
     }, []);
 
     const findTrade = useCallback((signalId: number) => {
-      const trade = backtest.trades.find((row) => row.buySignalId === signalId || row.sellSignalId === signalId);
+      const trade = backtestTrades.find((row) => row.buySignalId === signalId || row.sellSignalId === signalId);
       if (trade) return trade;
       const signal = signals.find((row) => row.signalId === signalId);
       return {
@@ -206,7 +221,7 @@ export const AfterburnerStrategyChart = forwardRef<AfterburnerStrategyChartHandl
         profitLoss: null,
         transactionCost: 0,
       };
-    }, [backtest.trades, signals, markerDetails]);
+    }, [backtestTrades, signals, markerDetails]);
 
     const hitCluster = useCallback((x: number, y: number) => {
       const geometry = tradeGeoRef.current;
@@ -603,7 +618,7 @@ export const AfterburnerStrategyChart = forwardRef<AfterburnerStrategyChartHandl
               </>
             )}
             {markerLayer}
-            {backtest.status !== "available" && (
+            {backtest?.status !== "available" && (
               <SvgText x={CHART_PADDING.left + 4} y={EXECUTION_PANE_TOP + CHART_EXECUTION_PANE_HEIGHT / 2}
                 fontSize={9} fill={colors.mutedForeground}>Execution prices unavailable · signals unscored</SvgText>
             )}

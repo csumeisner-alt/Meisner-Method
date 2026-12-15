@@ -15,6 +15,15 @@ test("MOON 1 consumes its own protected dashboard and notification preferences",
   assert.match(push, /setNotificationChannelAsync\('moon1-alerts'/);
 });
 
+test("MOON 1 safely renders partial dashboard payloads without array or nested-field crashes", () => {
+  assert.match(screen, /Array\.isArray\(dashboard\?\.chartPoints\)/);
+  assert.match(screen, /Array\.isArray\(dashboard\?\.signalHistory\)/);
+  assert.match(screen, /Array\.isArray\(dashboard\?\.tradeHistory\)/);
+  assert.match(screen, /Array\.isArray\(dashboard\?\.notificationDeliveryStatus\?\.items\)/);
+  assert.match(screen, /dashboard\?\.notificationDeliveryStatus\?\.hasMore/);
+  assert.match(screen, /dashboard && notificationPreferences/);
+});
+
 test("MOON 1 ranges only filter display data and retain full history", () => {
   assert.match(screen, /useState<ChartRange>\("1Y"\)/);
   assert.match(screen, /\["1Y", "3Y", "5Y", "ALL"\]/);

@@ -67,6 +67,17 @@ test("strategy selector keeps MOON 1 separate from AFTERBURNER data and controls
   assert.match(screen, /setMoon1Dashboard\(null\)/);
 });
 
+test("older or partial AFTERBURNER payloads cannot feed missing arrays into chart views", () => {
+  assert.match(screen, /Array\.isArray\(response\?\.quotes\)/);
+  assert.match(screen, /Array\.isArray\(response\?\.chartPoints\)/);
+  assert.match(screen, /Array\.isArray\(response\?\.signalHistory\)/);
+  assert.match(screen, /Array\.isArray\(response\.backtest\.signalMarkers\)/);
+  assert.match(screen, /quotes\.length === 0 \|\| quotes\.every/);
+  const chart = readSource("../components/AfterburnerStrategyChart.tsx");
+  assert.match(chart, /Array\.isArray\(backtest\?\.signalMarkers\)/);
+  assert.match(chart, /Array\.isArray\(backtest\?\.trades\)/);
+});
+
 test("unlock timing uses one opaque request ID without logging PIN or device identifiers", () => {
   assert.match(screen, /Crypto\.randomUUID\(\)/);
   assert.match(screen, /source === 'button' \? 'button_tap' : 'keyboard_submit'/);
@@ -120,7 +131,7 @@ test("chart links modeled trade history to the saved signal ledger", () => {
   assert.match(screen, /AfterburnerStrategyChart/);
   assert.match(screen, /chartStatus === 'available'/);
   assert.match(screen, /<AfterburnerSignalHistory/);
-  assert.match(screen, /setBacktest\(response\.backtest\)/);
+  assert.match(screen, /setBacktest\(backtest\)/);
   assert.match(screen, /modeled next-session SPXL opens/);
   assert.match(signalHistory, /AFTERBURNER 1 TRADE HISTORY/);
   assert.match(signalHistory, /afterburner1-signal-history-toggle/);
