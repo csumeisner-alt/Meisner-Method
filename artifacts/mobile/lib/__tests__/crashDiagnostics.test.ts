@@ -29,7 +29,7 @@ test('diagnostic routes use route templates and omit dynamic route values', () =
   assert.equal(routeTemplateFromSegments(['profile', 'private name']), '/[route]/[route]');
 });
 
-test('diagnostic events use an allow-list, excluding messages and arbitrary fields', async () => {
+test('diagnostics retain only safe error signatures and exclude raw messages and arbitrary fields', async () => {
   const storage = memoryStorage({
     'financial-cache': JSON.stringify({ balance: 12345, holdings: ['SECRET'] }),
   });
@@ -38,6 +38,7 @@ test('diagnostic events use an allow-list, excluding messages and arbitrary fiel
     'render_error',
     {
       errorType: 'PersonalAccountName',
+      errorMessage: "Cannot read properties of undefined (reading 'map')",
       componentStack: '\n    in PortfolioScreen (at PortfolioScreen.tsx:2)\n    in View',
       timestamp: '2026-01-01T00:00:00.000Z',
     },
@@ -56,9 +57,34 @@ test('diagnostic events use an allow-list, excluding messages and arbitrary fiel
     route: '/analysis/[param]',
     kind: 'render_error',
     errorType: 'Error',
+    errorSignature: 'read_undefined_map',
     components: ['PortfolioScreen', 'View'],
   }]);
+  assert.equal(saved.includes("Cannot read properties"), false);
   assert.equal(storage.values.get('financial-cache'), JSON.stringify({ balance: 12345, holdings: ['SECRET'] }));
+});
+
+test('diagnostic error signatures normalize common Hermes and JavaScript TypeErrors', () => {
+  const context = { appVersion: '1.0.2', platform: 'android', route: '/operation-fast-and-furious' };
+  const event = (message: string) => makeDiagnosticEvent(context, 'render_error', {
+    errorType: 'TypeError',
+    errorMessage: message,
+    timestamp: '2026-01-01T00:00:00.000Z',
+  });
+
+  assert.deepEqual(event("Cannot read property 'map' of undefined"), {
+    timestamp: '2026-01-01T00:00:00.000Z',
+    appVersion: '1.0.2',
+    platform: 'android',
+    route: '/operation-fast-and-furious',
+    kind: 'render_error',
+    errorType: 'TypeError',
+    errorSignature: 'read_undefined_map',
+  });
+  assert.equal(event("undefined is not an object (evaluating 'dashboard.chartPoints.map')").errorSignature, 'read_undefined_map');
+  assert.equal(event('map is not a function').errorSignature, 'not_function_map');
+  assert.equal(event('Cannot convert undefined or null to object').errorSignature, 'convert_nullish');
+  assert.equal(event('user@example.com failed').errorSignature, undefined);
 });
 
 test('diagnostic retention is bounded and malformed records are discarded', async () => {

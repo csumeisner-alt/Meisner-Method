@@ -18,6 +18,7 @@ export type DiagnosticEvent = {
   route: string;
   kind: 'render_error' | 'fatal_js_error' | 'interaction_lifecycle';
   errorType?: string;
+  errorSignature?: string;
   components?: string[];
   interaction?: {
     type: DiagnosticInteractionType;
@@ -59,6 +60,7 @@ const SAFE_ROUTE_SEGMENTS = new Set([
   'heat-map-chart',
   'index',
   'lightning-round',
+  'operation-fast-and-furious',
   'paper',
   'picks',
   'portfolio',
@@ -77,6 +79,43 @@ const INTERACTION_STAGES = new Set<DiagnosticInteractionStage>([
   'completed',
   'interrupted',
 ]);
+const SAFE_ERROR_SIGNATURE = /^(?:read_(?:undefined|null)_[A-Za-z_$][A-Za-z0-9_$]{0,59}|not_function_[A-Za-z_$][A-Za-z0-9_$]{0,59}|convert_nullish)$/;
+
+function safeErrorSignature(message?: string): string | undefined {
+  if (!message) return undefined;
+
+  const propertyRead = message.match(
+    /Cannot read propert(?:y|ies) of (undefined|null)(?: \(reading ['"]([A-Za-z_$][A-Za-z0-9_$]{0,59})['"]\))?/i,
+  );
+  if (propertyRead) {
+    const state = propertyRead[1]!.toLowerCase();
+    const property = propertyRead[2];
+    return property ? `read_${state}_${property}` : `read_${state}_unknown`;
+  }
+
+  const legacyPropertyRead = message.match(
+    /Cannot read propert(?:y|ies) ['"]([A-Za-z_$][A-Za-z0-9_$]{0,59})['"] of (undefined|null)/i,
+  );
+  if (legacyPropertyRead) {
+    return `read_${legacyPropertyRead[2]!.toLowerCase()}_${legacyPropertyRead[1]}`;
+  }
+
+  const hermesPropertyRead = message.match(
+    /(undefined|null) is not an object \(evaluating ['"][A-Za-z_$][A-Za-z0-9_$.[\]]*\.([A-Za-z_$][A-Za-z0-9_$]*)['"]\)/i,
+  );
+  if (hermesPropertyRead) {
+    return `read_${hermesPropertyRead[1]!.toLowerCase()}_${hermesPropertyRead[2]}`;
+  }
+
+  if (/Cannot convert (?:undefined|null)(?: or (?:undefined|null))? to object/i.test(message)) {
+    return 'convert_nullish';
+  }
+
+  const notFunction = message.match(/^([A-Za-z_$][A-Za-z0-9_$]{0,59}) is not a function$/i);
+  if (notFunction) return `not_function_${notFunction[1]}`;
+
+  return undefined;
+}
 
 export function routeTemplateFromSegments(segments: readonly string[]): string {
   const safeSegments = segments
@@ -130,6 +169,9 @@ function normalizeEvent(value: unknown): DiagnosticEvent | null {
 
   if (typeof candidate.errorType === 'string') {
     event.errorType = SAFE_ERROR_NAMES.has(candidate.errorType) ? candidate.errorType : 'Error';
+  }
+  if (typeof candidate.errorSignature === 'string' && SAFE_ERROR_SIGNATURE.test(candidate.errorSignature)) {
+    event.errorSignature = candidate.errorSignature;
   }
   if (Array.isArray(candidate.components)) {
     event.components = candidate.components
@@ -226,6 +268,7 @@ export function makeDiagnosticEvent(
   kind: DiagnosticEvent['kind'],
   options: {
     errorType?: string;
+    errorMessage?: string;
     componentStack?: string;
     interaction?: DiagnosticEvent['interaction'];
     timestamp?: string;
@@ -240,6 +283,10 @@ export function makeDiagnosticEvent(
   };
   if (kind !== 'interaction_lifecycle' && options.errorType) {
     event.errorType = SAFE_ERROR_NAMES.has(options.errorType) ? options.errorType : 'Error';
+  }
+  if (kind !== 'interaction_lifecycle') {
+    const signature = safeErrorSignature(options.errorMessage);
+    if (signature) event.errorSignature = signature;
   }
   if (kind === 'render_error' && options.componentStack) {
     event.components = componentNamesFromStack(options.componentStack);

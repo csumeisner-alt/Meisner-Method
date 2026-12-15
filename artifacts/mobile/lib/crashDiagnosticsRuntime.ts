@@ -46,6 +46,7 @@ export function recordDiagnosticError(
   void queueEvent(
     makeDiagnosticEvent(currentContext, kind, {
       errorType: error?.name,
+      errorMessage: error?.message,
       componentStack,
     }),
   );
