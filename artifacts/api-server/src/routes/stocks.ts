@@ -350,6 +350,7 @@ const openai = new OpenAI({
   apiKey: process.env["AI_INTEGRATIONS_OPENAI_API_KEY"] ?? process.env["OPENAI_API_KEY"],
   baseURL: process.env["AI_INTEGRATIONS_OPENAI_BASE_URL"] ?? undefined,
 });
+const OPENAI_TEXT_MODEL = "gpt-6.1-sol";
 
 // ── TTS endpoint — Microsoft Edge neural voice (free, no API key needed) ────
 router.get("/tts", async (req, res) => {
@@ -391,7 +392,7 @@ async function fetchCommodityNews(symbol: string, name: string) {
 
   const request = (async () => {
     const response = await openai.responses.create({
-      model: "gpt-4o-mini",
+      model: OPENAI_TEXT_MODEL,
       tools: [{ type: "web_search" }],
       include: ["web_search_call.action.sources"],
       input: `Search for credible news published in the last 7 days about the ${name} futures market (${symbol}). Summarize only specific, current events that could affect supply, demand, inventories, weather, policy, or market structure. Do not predict prices or infer direction from the number of mentions. If relevant current reporting is unavailable, say so.`,
@@ -1088,7 +1089,7 @@ router.get("/stocks/commodity-relationships/:relationshipId/:period", async (req
       fetchHistory: fetchCommodityRelationshipHistory,
       interpret: async (result: CommodityRelationshipResult) => {
         const response = await openai.responses.create({
-          model: "gpt-4o-mini",
+          model: OPENAI_TEXT_MODEL,
           input: buildCommodityRelationshipInterpretationPrompt(result),
         }, { timeout: 15_000 });
         const text = response.output_text.trim();
@@ -1343,11 +1344,10 @@ router.post("/stocks/analyze", async (req, res) => {
         fetchNews: fetchCommodityNews,
         fetchEvents: fetchCommodityEventCalendar,
         fetchSupplyDemand: fetchCommoditySupplyDemandContext,
-        async createCompletion(prompt, maxTokens) {
+        async createCompletion(prompt) {
           const completion = await openai.chat.completions.create({
-            model: "gpt-4o-mini",
-            max_tokens: maxTokens,
-            temperature: 0,
+            model: OPENAI_TEXT_MODEL,
+            max_completion_tokens: 8192,
             messages: [{ role: "user", content: prompt }],
             response_format: { type: "json_object" },
           });
@@ -1370,11 +1370,10 @@ router.post("/stocks/analyze", async (req, res) => {
           );
           return JSON.parse(stdout.trim()) as Record<string, any>;
         },
-        async createCompletion(prompt, maxTokens) {
+        async createCompletion(prompt) {
           const completion = await openai.chat.completions.create({
-            model: "gpt-4o-mini",
-            max_tokens: maxTokens,
-            temperature: 0,
+            model: OPENAI_TEXT_MODEL,
+            max_completion_tokens: 8192,
             messages: [{ role: "user", content: prompt }],
             response_format: { type: "json_object" },
           });
@@ -1472,9 +1471,8 @@ Respond ONLY with valid JSON (no markdown):
 }`;
 
     const completion = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
-      max_tokens: 2000,
-      temperature: 0,
+      model: OPENAI_TEXT_MODEL,
+      max_completion_tokens: 8192,
       messages: [{ role: "user", content: prompt }],
       response_format: { type: "json_object" },
     });

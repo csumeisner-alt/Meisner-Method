@@ -54,7 +54,7 @@ export interface CommodityAnalysisEndpointDependencies {
     eventCalendar: CommodityEventCalendar,
     now: Date,
   ) => Promise<CommoditySupplyDemandContext>;
-  createCompletion: (prompt: string, maxTokens: number) => Promise<string>;
+  createCompletion: (prompt: string) => Promise<string>;
   now: () => Date;
   onCommentaryFailure?: (error: unknown, symbol: string) => void;
 }
@@ -249,7 +249,7 @@ export async function respondWithCommodityAnalysis(
         verifiedEvidence,
       );
       const parsed = parseCommodityAiCommentary(
-        await dependencies.createCompletion(prompt, 1600),
+        await dependencies.createCompletion(prompt),
         verifiedEvidence,
         guide?.monitorNext ?? [],
         now,

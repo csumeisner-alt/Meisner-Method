@@ -23,7 +23,7 @@ export interface EtfAnalysisQuote {
 
 export interface EtfAnalysisEndpointDependencies {
   fetchEtfInfo: (symbol: string) => Promise<Record<string, any>>;
-  createCompletion: (prompt: string, maxTokens: number) => Promise<string>;
+  createCompletion: (prompt: string) => Promise<string>;
   now: () => Date;
 }
 
@@ -96,7 +96,7 @@ Market regime history: ${JSON.stringify(regime ?? "unavailable")}
 Illustrative scenarios: ${JSON.stringify(scenarios)}
 
 Return JSON only: {"analysis":"2-4 concise paragraphs","risks":["..."],"strengths":["..."]}`;
-    const completionContent = await dependencies.createCompletion(prompt, 1400);
+    const completionContent = await dependencies.createCompletion(prompt);
     try {
       ai = JSON.parse(completionContent);
     } catch {
