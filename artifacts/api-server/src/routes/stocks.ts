@@ -351,6 +351,7 @@ const openai = new OpenAI({
   baseURL: process.env["AI_INTEGRATIONS_OPENAI_BASE_URL"] ?? undefined,
 });
 const OPENAI_TEXT_MODEL = "gpt-6.1-sol";
+const OPENAI_ANALYSIS_MODEL = "gpt-6.1-terra";
 
 // ── TTS endpoint — Microsoft Edge neural voice (free, no API key needed) ────
 router.get("/tts", async (req, res) => {
@@ -1346,7 +1347,7 @@ router.post("/stocks/analyze", async (req, res) => {
         fetchSupplyDemand: fetchCommoditySupplyDemandContext,
         async createCompletion(prompt) {
           const completion = await openai.chat.completions.create({
-            model: OPENAI_TEXT_MODEL,
+            model: OPENAI_ANALYSIS_MODEL,
             max_completion_tokens: 8192,
             messages: [{ role: "user", content: prompt }],
             response_format: { type: "json_object" },
@@ -1372,7 +1373,7 @@ router.post("/stocks/analyze", async (req, res) => {
         },
         async createCompletion(prompt) {
           const completion = await openai.chat.completions.create({
-            model: OPENAI_TEXT_MODEL,
+            model: OPENAI_ANALYSIS_MODEL,
             max_completion_tokens: 8192,
             messages: [{ role: "user", content: prompt }],
             response_format: { type: "json_object" },
@@ -1471,7 +1472,7 @@ Respond ONLY with valid JSON (no markdown):
 }`;
 
     const completion = await openai.chat.completions.create({
-      model: OPENAI_TEXT_MODEL,
+      model: OPENAI_ANALYSIS_MODEL,
       max_completion_tokens: 8192,
       messages: [{ role: "user", content: prompt }],
       response_format: { type: "json_object" },
