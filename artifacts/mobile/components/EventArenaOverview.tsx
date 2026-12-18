@@ -21,6 +21,7 @@ import { useRetainedTabScroll } from '@/lib/useRetainedTabScroll';
 import { PortfolioLineChart } from '@/components/PaperCharts';
 import { EventArenaReminderControls } from '@/components/EventArenaReminderControls';
 import { PaperEventLiveNotice } from '@/components/PaperEventLiveNotice';
+import { EVENT_ACCOUNT_VALUE_SNAPSHOT_INTERVAL_MS } from '@/lib/paperValueSnapshotStore';
 import type { PaperChallengeEnrollment, PaperChallengeWindow } from '@/lib/paperChallenge';
 import type {
   EventArenaCountdown,
@@ -40,6 +41,7 @@ export type EventArenaOverviewProps = {
   participation: EventArenaParticipation;
   countdown: EventArenaCountdown;
   performance: EventArenaPerformance | null;
+  chartHistoryError?: string;
   rank: number | null;
   loading: boolean;
   saving: boolean;
@@ -94,6 +96,7 @@ export function EventArenaOverview({
   participation,
   countdown,
   performance,
+  chartHistoryError = '',
   rank,
   loading,
   saving,
@@ -550,19 +553,30 @@ export function EventArenaOverview({
                 <View style={styles.emptyChart}>
                   <Feather name="bar-chart-2" size={22} color={accent} />
                   <Text style={[styles.emptyTitle, { color: ink }]}>Not enough history yet</Text>
-                  <Text style={[styles.emptyText, { color: muted }]}>Two or more recorded event-account snapshots are needed to draw a meaningful chart.</Text>
+                  <Text style={[styles.emptyText, { color: muted }]}>The chart starts at the event opening balance and adds saved observations as verified quotes arrive.</Text>
                 </View>
               ) : (
                 <PortfolioLineChart
                   points={chartPoints}
                   width={contentWidth - 34}
                   height={232}
+                  showSampleMarkers
+                  showArea={false}
+                  maxGapMs={EVENT_ACCOUNT_VALUE_SNAPSHOT_INTERVAL_MS * 2}
                   referenceLine={{
                     value: performance?.startingBalance ?? startingCapital,
                     label: 'START',
                     color: 'rgba(184,149,90,0.78)',
                   }}
                 />
+              )}
+              <Text style={[styles.emptyText, { color: muted, marginTop: 7 }]}>
+                Event-week samples only · missing intervals are left blank
+              </Text>
+              {!!chartHistoryError && (
+                <Text accessibilityRole="alert" style={[styles.emptyText, { color: colors.destructive, marginTop: 5 }]}>
+                  {chartHistoryError}
+                </Text>
               )}
             </View>
           </>

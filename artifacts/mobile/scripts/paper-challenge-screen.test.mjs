@@ -17,6 +17,7 @@ import {
 } from "../lib/eventArenaLeaderboardRefresh.ts";
 
 const screen = readFileSync(new URL("../app/(tabs)/paper.tsx", import.meta.url), "utf8");
+const valueSnapshotStore = readFileSync(new URL("../lib/paperValueSnapshotStore.ts", import.meta.url), "utf8");
 const accountSwipeArea = readFileSync(new URL("../components/PaperAccountSwipeArea.tsx", import.meta.url), "utf8");
 const paperLayout = readFileSync(new URL("../components/PaperPortfolioLayout.tsx", import.meta.url), "utf8");
 const orderSheet = readFileSync(new URL("../components/OrderSheet.tsx", import.meta.url), "utf8");
@@ -199,7 +200,7 @@ test("Event Arena hides stale-price disclosures and refreshes after network reco
   assert.match(eventArena, /if \(accountRefreshForceQueuedRef\.current\)[\s\S]*?refreshAccountDataRef\.current\(true\)/);
   assert.doesNotMatch(eventArena, /Event Arena prices may be outdated|quoteRefreshWarning/);
   assert.match(eventArena, /Event account data could not be refreshed/);
-  assert.match(eventArena, /store\.lightningEnrollment\]\)/);
+  assert.match(eventArena, /currentWindow\.startAtMs,[\s\S]*store\.enrollment,[\s\S]*store\.lightningEnrollment,\s*\]\)/);
 });
 
 test("Portfolio Overview label is centered without changing the Positions count layout", () => {
@@ -1386,7 +1387,8 @@ test("account dashboard selects, scopes, and persists the active paper account",
   assert.match(screen, /orders\s*\.filter\(o => o\.accountId === activeId\)/);
   assert.match(screen, /getCoveredAccountValueHistory\(\s*currentAccountSnapshots,\s*account\.id,\s*range\.ms/);
   assert.match(screen, /mergeAccountValueHistory\(tradeHistory, currentAccountSnapshots, account\.id\)/);
-  assert.match(screen, /PAPER_VALUE_SNAPSHOT_INTERVAL_MS = 60 \* 60_000/);
+  assert.match(valueSnapshotStore, /PAPER_ACCOUNT_VALUE_SNAPSHOT_INTERVAL_MS = 60 \* 60_000/);
+  assert.match(valueSnapshotStore, /EVENT_ACCOUNT_VALUE_SNAPSHOT_INTERVAL_MS = 15 \* 60_000/);
   assert.match(screen, /PAPER_VALUE_SNAPSHOT_KEY/);
   assert.match(screen, /testID=\{isEventAcct \? 'active-paper-event-account'/);
   assert.match(screen, /\{ id: 'history',\s+label: 'Trade History'/);

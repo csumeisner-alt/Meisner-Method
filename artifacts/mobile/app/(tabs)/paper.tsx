@@ -51,6 +51,13 @@ import { useColors } from '@/hooks/useColors';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { useRetainedTabScroll } from '@/lib/useRetainedTabScroll';
 import { isLightningRoundAccountThemeActive } from '@/lib/paperEventDashboard';
+import { getEventArenaChartHistory } from '@/lib/eventArenaHome';
+import {
+  EVENT_ACCOUNT_VALUE_SNAPSHOT_INTERVAL_MS,
+  PAPER_ACCOUNT_VALUE_SNAPSHOT_INTERVAL_MS,
+  PAPER_VALUE_SNAPSHOT_KEY,
+  updatePaperAccountValueSnapshots,
+} from '@/lib/paperValueSnapshotStore';
 import {
   AllocationBar,
   DividendBarChart,
@@ -248,8 +255,6 @@ type PaperBuySuggestion = {
 
 // ── Local cache ─────────────────────────────────────────────────────────────
 // Bumped to v2: adds orders, lots, and extended account fields.
-const PAPER_VALUE_SNAPSHOT_KEY = '@stocksense/paper_equity_snapshots_v1';
-const PAPER_VALUE_SNAPSHOT_INTERVAL_MS = 60 * 60_000;
 const PAPER_VALUE_SNAPSHOT_MAX_AGE_MS = 2 * 60 * 60_000;
 const PAPER_FOCUS_REFRESH_MIN_INTERVAL_MS = 60_000;
 const PAPER_QUOTE_REFRESH_INTERVAL_MS = 60_000;
@@ -350,8 +355,6 @@ const HISTORY_RANGES = [
   { id: '1Y', ms: 365 * 86_400_000 },
   { id: 'ALL', ms: null },
 ] as const;
-
-let paperValueSnapshotWriteQueue: Promise<void> = Promise.resolve();
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -1503,16 +1506,12 @@ export default function PaperScreen() {
   }, [applyAndFinishDeviceTransfer, deviceTransferEventArenaSync, deviceTransferPreview, deviceTransferRestoreCode]);
 
   const persistAccountValueSnapshots = useCallback(async (
-    next: PaperAccountValueSnapshot[],
+    update: (current: PaperAccountValueSnapshot[]) => PaperAccountValueSnapshot[],
   ) => {
-    accountValueSnapshotsRef.current = next;
-    setAccountValueSnapshots(next);
-    const write = paperValueSnapshotWriteQueue
-      .catch(() => {})
-      .then(() => AsyncStorage.setItem(PAPER_VALUE_SNAPSHOT_KEY, JSON.stringify(next)));
-    paperValueSnapshotWriteQueue = write;
     try {
-      await write;
+      const next = await updatePaperAccountValueSnapshots(update);
+      accountValueSnapshotsRef.current = next;
+      setAccountValueSnapshots(next);
       setSnapshotStorageError('');
     } catch {
       setSnapshotStorageError('Saved account values could not be written to this device.');
@@ -1530,20 +1529,21 @@ export default function PaperScreen() {
       liveQuotes,
     );
     if (!snapshot) return;
-    const next = upsertAccountValueSnapshot(
-      accountValueSnapshotsRef.current,
+    const intervalMs = isPaperChallengeAccountId(accountId)
+      ? EVENT_ACCOUNT_VALUE_SNAPSHOT_INTERVAL_MS
+      : PAPER_ACCOUNT_VALUE_SNAPSHOT_INTERVAL_MS;
+    await persistAccountValueSnapshots((current) => upsertAccountValueSnapshot(
+      current,
       snapshot,
-      PAPER_VALUE_SNAPSHOT_INTERVAL_MS,
-    );
-    if (next === accountValueSnapshotsRef.current) return;
-    await persistAccountValueSnapshots(next);
+      intervalMs,
+    ));
   }, [persistAccountValueSnapshots]);
 
   const clearAccountValueSnapshots = useCallback(async (accountId: string) => {
-    const next = removeAccountValueSnapshots(accountValueSnapshotsRef.current, accountId);
-    if (next.length !== accountValueSnapshotsRef.current.length) {
-      await persistAccountValueSnapshots(next);
-    }
+    await persistAccountValueSnapshots((current) => {
+      const next = removeAccountValueSnapshots(current, accountId);
+      return next.length === current.length ? current : next;
+    });
   }, [persistAccountValueSnapshots]);
 
   useEffect(() => {
@@ -3753,6 +3753,9 @@ export default function PaperScreen() {
   };
 
   const renderOverview = () => {
+    const isEventWeekChart = !!account
+      && isSelectedEventAccount
+      && (!!selectedEventEnrollment || !!selectedEventSummary);
     const tradeHistory = account
       ? buildValueHistory(account, myTxns, (account.cash + (account.unsettledCash ?? 0)), myPositions, quotes)
       : [];
@@ -3780,7 +3783,19 @@ export default function PaperScreen() {
       ? chartRange
       : 'ALL';
     const rangeMs = HISTORY_RANGES.find((range) => range.id === activeRange)?.ms;
-    const chartPoints = rangeMs == null
+    const eventWeekPoints = isEventWeekChart && account
+      ? getEventArenaChartHistory(
+          accountValueSnapshots,
+          account.id,
+          {
+            startAtMs: selectedEventStartAtMs,
+            endAtMs: selectedEventEndAtMs,
+          },
+          nowMs,
+          activeAccountStartingBalance,
+        )
+      : null;
+    const chartPoints = eventWeekPoints ?? (rangeMs == null
       ? valueHistory
       : account
         ? getCoveredAccountValueHistory(
@@ -3790,37 +3805,54 @@ export default function PaperScreen() {
             nowMs,
             PAPER_VALUE_SNAPSHOT_MAX_AGE_MS,
           )
-        : [];
+        : []);
 
     return (
       <View style={{ gap: 12, paddingHorizontal: 16 }}>
         <View style={styles.card}>
           <View style={styles.chartHeading}>
             <View style={{ flex: 1, minWidth: 0, marginRight: 8 }}>
-              <Text style={styles.sectionTitle}>ACCOUNT PERFORMANCE</Text>
-              <Text style={styles.chartNote}>Dated ranges use saved account values; ALL also includes trade history</Text>
+              <Text style={styles.sectionTitle}>{isEventWeekChart ? 'EVENT WEEK EQUITY' : 'ACCOUNT PERFORMANCE'}</Text>
+              <Text style={styles.chartNote}>
+                {isEventWeekChart
+                  ? 'Event portfolio only · 15-minute samples · gaps are not estimated'
+                  : 'Dated ranges use saved account values; ALL also includes trade history'}
+              </Text>
             </View>
             <Text numberOfLines={1} style={[styles.chartCurrentValue, { color: pnlColor(totalPnLFromEquity) }]}>
               {totalPnLFromEquity >= 0 ? '+' : ''}{$short(totalPnLFromEquity)}
             </Text>
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rangeRow}>
-            {supportedRanges.map((range) => (
-              <TouchableOpacity
-                key={range.id}
-                testID={`paper-chart-range-${range.id}`}
-                accessibilityRole="button"
-                accessibilityState={{ selected: activeRange === range.id }}
-                onPress={() => setChartRange(range.id)}
-                style={[styles.rangeChip, activeRange === range.id && styles.rangeChipActive]}
-              >
-                <Text style={[styles.rangeChipText, activeRange === range.id && styles.rangeChipTextActive]}>
-                  {range.id}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-          <PortfolioLineChart points={chartPoints} width={screenWidth - 64} height={180} />
+          {!isEventWeekChart && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rangeRow}>
+              {supportedRanges.map((range) => (
+                <TouchableOpacity
+                  key={range.id}
+                  testID={`paper-chart-range-${range.id}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: activeRange === range.id }}
+                  onPress={() => setChartRange(range.id)}
+                  style={[styles.rangeChip, activeRange === range.id && styles.rangeChipActive]}
+                >
+                  <Text style={[styles.rangeChipText, activeRange === range.id && styles.rangeChipTextActive]}>
+                    {range.id}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          )}
+          <PortfolioLineChart
+            points={chartPoints}
+            width={screenWidth - 64}
+            height={180}
+            referenceLine={isEventWeekChart
+              ? { value: activeAccountStartingBalance, label: 'START', color: 'rgba(184,149,90,0.78)' }
+              : undefined}
+            showSampleMarkers={isEventWeekChart}
+            showArea={!isEventWeekChart}
+            maxGapMs={isEventWeekChart ? EVENT_ACCOUNT_VALUE_SNAPSHOT_INTERVAL_MS * 2 : undefined}
+            emptyMessage={isEventWeekChart ? 'Waiting for more event-week samples' : undefined}
+          />
           {!!snapshotStorageError && (
             <Text style={[styles.chartNote, { color: colors.sellColor, marginTop: 2, marginBottom: 0 }]}>
               {snapshotStorageError}

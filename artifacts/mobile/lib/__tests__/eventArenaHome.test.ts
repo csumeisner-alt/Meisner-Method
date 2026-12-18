@@ -112,7 +112,9 @@ test('performance uses only the enrolled event account and counts completed even
   assert.equal(performance.completedTradeCount, 1);
   assert.deepEqual(performance.pendingOrders.map((order) => order.id), ['pending-event']);
   assert.deepEqual(performance.positions.map((position) => position.id), ['event-aapl']);
-  assert.deepEqual(performance.chartPoints, [{ date: '2026-11-16T14:30:00.000Z', value: 100_000 }]);
+  assert.deepEqual(performance.chartPoints, [
+    { date: '2026-11-16T14:30:00.000Z', value: 100_000 },
+  ]);
 });
 
 test('standard and Green Bull accounts start at zero return with matching cash and buying power', () => {
@@ -236,7 +238,9 @@ test('equity is unavailable rather than estimated when a held position has no va
   assert.equal(performance.profitLoss, null);
   assert.equal(performance.returnPercent, null);
   assert.equal(performance.buyingPower, 75_000);
-  assert.deepEqual(performance.chartPoints, []);
+  assert.deepEqual(performance.chartPoints, [
+    { date: '2026-11-16T14:30:00.000Z', value: 100_000 },
+  ]);
 });
 
 test('event chart includes only real snapshots for this event account inside event dates', () => {
@@ -254,6 +258,22 @@ test('event chart includes only real snapshots for this event account inside eve
     getEventArenaChartHistory([], enrollment.accountId, event, Date.parse('2026-11-20T20:00:00.000Z')),
     [],
   );
+});
+
+test('event chart resets to its own opening balance and uses saved event-week equity only', () => {
+  const nowMs = Date.parse('2026-11-19T16:00:00.000Z');
+  const points = getEventArenaChartHistory([
+    { accountId: enrollment.accountId, date: '2026-11-16T14:00:00.000Z', value: 98_500 },
+    { accountId: enrollment.accountId, date: '2026-11-17T16:00:00.000Z', value: 100_450 },
+    { accountId: enrollment.accountId, date: new Date(nowMs).toISOString(), value: 99_097.53 },
+    { accountId: 'paper-main', date: '2026-11-18T16:00:00.000Z', value: 500_000 },
+  ], enrollment.accountId, event, nowMs, 100_000);
+
+  assert.deepEqual(points, [
+    { date: '2026-11-16T14:30:00.000Z', value: 100_000 },
+    { date: '2026-11-17T16:00:00.000Z', value: 100_450 },
+    { date: new Date(nowMs).toISOString(), value: 99_097.53 },
+  ]);
 });
 
 test('Event Arena is a dedicated destination with separate competition sections', async () => {
@@ -297,11 +317,17 @@ test('Event Arena is a dedicated destination with separate competition sections'
   assert.match(leaderboard, /testID="save-paper-event-leaderboard-alias"/);
   assert.match(screen, /Credited · receipt not opened yet/);
   assert.match(screen, /Credited · opened/);
+  assert.match(screen, /updatePaperAccountValueSnapshots/);
+  assert.match(screen, /EVENT_ACCOUNT_VALUE_SNAPSHOT_INTERVAL_MS/);
   assert.match(leaderboard, /Calculated from the event cash balance; no holdings to revalue/);
   assert.match(screen, /router\.navigate\('\/paper'\)/);
   assert.match(overview, /points=\{chartPoints\}/);
   assert.match(overview, /chartPoints\.length < 2/);
   assert.match(overview, /referenceLine=\{/);
+  assert.match(paper, /getEventArenaChartHistory/);
+  assert.match(paper, /EVENT WEEK EQUITY/);
+  assert.match(paper, /!isEventWeekChart && \(/);
+  assert.match(paper, /maxGapMs=\{isEventWeekChart \? EVENT_ACCOUNT_VALUE_SNAPSHOT_INTERVAL_MS \* 2/);
   assert.match(leaderboard, /matchingOwnEntries\.length !== 1/);
   assert.match(leaderboard, /onRankChange\?\.\(matchingOwnEntries\[0\]\?\.rank \?\? null\)/);
   assert.match(leaderboard, /enabled: false/);

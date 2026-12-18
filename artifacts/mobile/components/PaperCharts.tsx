@@ -42,6 +42,7 @@ export function PortfolioLineChart({
   showSampleMarkers = false,
   showArea = true,
   maxGapMs,
+  emptyMessage,
 }: {
   points: { date: string; value: number; isCurrent?: boolean }[];
   width: number;
@@ -50,6 +51,7 @@ export function PortfolioLineChart({
   showSampleMarkers?: boolean;
   showArea?: boolean;
   maxGapMs?: number;
+  emptyMessage?: string;
 }) {
   const pointsByTime = new Map<number, { date: string; value: number; isCurrent?: boolean }>();
   for (const point of points) {
@@ -67,15 +69,19 @@ export function PortfolioLineChart({
     return (
       <View style={{ width, height, alignItems: 'center', justifyContent: 'center' }}>
         <Text style={{ color: 'rgba(192,192,192,0.4)', fontSize: 12 }}>
-          Make trades to see portfolio history
+          {emptyMessage ?? 'Make trades to see portfolio history'}
         </Text>
       </View>
     );
   }
 
   const values = chartPoints.map(p => p.value);
-  const min = Math.min(...values, ...(referenceLine ? [referenceLine.value] : [])) * 0.99;
-  const max = Math.max(...values, ...(referenceLine ? [referenceLine.value] : [])) * 1.01;
+  const dataMin = Math.min(...values, ...(referenceLine ? [referenceLine.value] : []));
+  const dataMax = Math.max(...values, ...(referenceLine ? [referenceLine.value] : []));
+  const dataRange = dataMax - dataMin;
+  const padding = Math.max(dataRange * 0.08, Math.abs(dataMax) * 0.0005, 1);
+  const min = dataMin - padding;
+  const max = dataMax + padding;
   const range = max - min || 1;
   const pad = { left: 56, right: 12, top: 16, bottom: 28 };
   const w = width - pad.left - pad.right;
@@ -102,22 +108,21 @@ export function PortfolioLineChart({
     const startsSegment = index === 0
       || (maxGapMs != null && timestamp - previousTimestamp > maxGapMs);
     if (startsSegment && segment) pathSegments.push(segment);
-    segment = `${startsSegment ? 'M' : `${segment ? '' : 'M'}${segment ? ' L' : ''}`} ${toX(index).toFixed(1)} ${toY(point.value).toFixed(1)}`;
+    const coordinate = `${toX(index).toFixed(1)} ${toY(point.value).toFixed(1)}`;
+    segment = startsSegment ? `M ${coordinate}` : `${segment} L ${coordinate}`;
   });
   if (segment) pathSegments.push(segment);
   const pathD = pathSegments.join(' ');
 
   const areaD = showArea && maxGapMs == null
-    ? pathD +
-    ` L ${toX(chartPoints.length - 1).toFixed(1)} ${(pad.top + h).toFixed(1)}` +
-    ` L ${toX(0).toFixed(1)} ${(pad.top + h).toFixed(1)} Z`;
+    ? `${pathD} L ${toX(chartPoints.length - 1).toFixed(1)} ${(pad.top + h).toFixed(1)} L ${toX(0).toFixed(1)} ${(pad.top + h).toFixed(1)} Z`
     : '';
 
   const isUp = values[values.length - 1] >= values[0];
   const lineColor = isUp ? '#00e5a0' : '#ff3b3b';
   const areaColor = isUp ? 'rgba(0,229,160,0.08)' : 'rgba(255,59,59,0.08)';
 
-  const yTicks = [min, min + range * 0.5, max]
+  const yTicks = [dataMin, dataMin + dataRange * 0.5, dataMax]
     .map((value) => ({ value, label: fmtK(value) }))
     .filter((tick, index, all) => all.findIndex((candidate) => candidate.label === tick.label) === index);
   const xLabelIdxs = Array.from(

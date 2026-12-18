@@ -61,9 +61,16 @@ import {
 import { EVENT_ARENA_ARTWORK_SOURCES } from '@/lib/eventArenaArtwork';
 import {
   INITIAL_BALANCE,
+  createAccountValueSnapshot,
   parseAccountValueSnapshots,
+  upsertAccountValueSnapshot,
   type PaperLot,
 } from '@/lib/paperMath';
+import {
+  EVENT_ACCOUNT_VALUE_SNAPSHOT_INTERVAL_MS,
+  PAPER_VALUE_SNAPSHOT_KEY,
+  updatePaperAccountValueSnapshots,
+} from '@/lib/paperValueSnapshotStore';
 import {
   getEventArenaPreloadState,
   eventArenaQuotePrices,
@@ -94,7 +101,6 @@ import { useRetainedTabScroll } from '@/lib/useRetainedTabScroll';
 import { didNetworkReconnect, isNetworkOffline } from '@/lib/networkConnectivity';
 
 const PAPER_CACHE_KEY = '@stocksense/paper_v2';
-const PAPER_VALUE_SNAPSHOT_KEY = '@stocksense/paper_equity_snapshots_v1';
 const EVENT_ARENA_CASH_HISTORY_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const EVENT_ARENA_RANK_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const EVENT_ARENA_CASH_REFRESH_INTERVAL_MS = 120_000;
@@ -278,6 +284,7 @@ function EventArenaScreenContent() {
   const [quotes, setQuotes] = useState<Record<string, number>>(() => eventArenaQuotePrices(initialPreload.quotes));
   const [accountLoading, setAccountLoading] = useState(false);
   const [accountError, setAccountError] = useState('');
+  const [chartHistoryError, setChartHistoryError] = useState('');
   const [eventConfigurationError, setEventConfigurationError] = useState('');
   const [savedEventConfiguration, setSavedEventConfiguration] = useState<SavedEventConfiguration | null>(null);
   const [cashNotifications, setCashNotifications] = useState<EventCashNotification[]>([]);
@@ -548,6 +555,42 @@ function EventArenaScreenContent() {
           : next;
       });
       void persistPaperPreloadQuotes(AsyncStorage, getPaperPortfolioPreloadState().quotes);
+      const enrollment = store.enrollment?.eventId === currentWindow.id
+        ? store.enrollment
+        : null;
+      const snapshotAtMs = Date.now();
+      if (
+        enrollment
+        && snapshotAtMs >= currentWindow.startAtMs
+        && snapshotAtMs <= currentWindow.endAtMs
+      ) {
+        const snapshot = createAccountValueSnapshot(
+          enrollment.accountId,
+          nextData.accounts,
+          nextData.positions,
+          refreshedQuotes,
+          new Date(snapshotAtMs).toISOString(),
+          snapshotAtMs,
+        );
+        if (snapshot) {
+          try {
+            const snapshots = await updatePaperAccountValueSnapshots((current) =>
+              upsertAccountValueSnapshot(
+                current,
+                snapshot,
+                EVENT_ACCOUNT_VALUE_SNAPSHOT_INTERVAL_MS,
+                snapshotAtMs,
+              ),
+            );
+            setAccountData((current) => current.snapshots === snapshots
+              ? current
+              : { ...current, snapshots });
+            setChartHistoryError('');
+          } catch {
+            setChartHistoryError('The account refreshed, but its latest chart sample could not be saved.');
+          }
+        }
+      }
     } catch {
       setAccountError('Event account data could not be refreshed. Your saved trading data is unchanged.');
     } finally {
@@ -559,7 +602,14 @@ function EventArenaScreenContent() {
         void Promise.resolve().then(() => refreshAccountDataRef.current(true));
       }
     }
-  }, [accountData.positions.length, currentWindow.id, store.enrollment, store.lightningEnrollment]);
+  }, [
+    accountData.positions.length,
+    currentWindow.endAtMs,
+    currentWindow.id,
+    currentWindow.startAtMs,
+    store.enrollment,
+    store.lightningEnrollment,
+  ]);
   refreshAccountDataRef.current = refreshAccountData;
 
   const refreshCashNotifications = useCallback(async (
@@ -1484,6 +1534,7 @@ function EventArenaScreenContent() {
         participation={participation}
         countdown={countdown}
         performance={performance}
+        chartHistoryError={chartHistoryError}
         rank={rank}
         loading={!accountDataReady || storeState === 'loading'}
         saving={saving}

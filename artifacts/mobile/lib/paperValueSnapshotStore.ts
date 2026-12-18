@@ -21,13 +21,7 @@ export function updatePaperAccountValueSnapshots(
   const write = snapshotWriteQueue.catch(() => {}).then(async () => {
     const raw = await AsyncStorage.getItem(PAPER_VALUE_SNAPSHOT_KEY);
     let current: PaperAccountValueSnapshot[] = [];
-    if (raw) {
-      try {
-        current = parseAccountValueSnapshots(JSON.parse(raw));
-      } catch {
-        current = [];
-      }
-    }
+    if (raw) current = parseAccountValueSnapshots(JSON.parse(raw));
     const next = update(current);
     if (next !== current) {
       await AsyncStorage.setItem(PAPER_VALUE_SNAPSHOT_KEY, JSON.stringify(next));

@@ -48,7 +48,7 @@
 - [Brew activity history](brew-activity-history.md) — token, bottle, bank, toss, and theme events travel with the economy snapshot; older snapshots read as an empty history.
 - [Paper event history writes](paper-event-history-writes.md) — enrollment, withdrawal, baselines, and completion must use the shared serialized read-modify-write path.
 - [Event Arena score freshness](event-arena-score-freshness.md) — server-revalued scores stay fresh from quote time while offline; transfers update cash and equity without touching submission `updated_at`.
-- [Paper account value coverage](paper-account-value-coverage.md) — chart ranges require recent, account-scoped equity snapshots; ALL retains reconstructed trade history.
+- [Paper account value coverage](paper-account-value-coverage.md) — event charts share event-scoped samples, seed the opening balance, and leave unobserved intervals blank.
 - [Stock recommendation stability](stock-recommendation-stability.md) — action and price levels are deterministic; AI explains them but cannot override or invert them.
 - [ETF analysis scenarios](etf-analysis-scenarios.md) — long-range ETF values are deterministic historical-regime illustrations, never AI-generated forecasts.
 - [Yahoo ETF holdings coverage](yahoo-etf-holdings-coverage.md) — Yahoo fund data commonly returns ten top holdings and no report date; label retrieval time and disclose the reported-position coverage.
