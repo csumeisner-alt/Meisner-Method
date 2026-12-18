@@ -46,8 +46,10 @@ export type EventArenaPerformance = {
   returnPercent: number | null;
   buyingPower: number | null;
   completedTradeCount: number;
-  chartPoints: { date: string; value: number }[];
+  chartPoints: EventArenaChartPoint[];
 };
+
+export type EventArenaChartPoint = { date: string; value: number; isCurrent?: boolean };
 
 const SECOND_MS = 1_000;
 const MINUTE_MS = 60 * SECOND_MS;
@@ -97,19 +99,41 @@ export function selectEventArenaWindow<T extends PaperChallengeWindow>(
 export function getEventArenaChartHistory(
   snapshots: PaperAccountValueSnapshot[],
   accountId: string,
-  event: PaperChallengeWindow,
+  event: Pick<PaperChallengeWindow, 'startAtMs' | 'endAtMs'>,
   nowMs: number,
-): { date: string; value: number }[] {
-  return snapshots
-    .filter((snapshot) => snapshot.accountId === accountId && Number.isFinite(snapshot.value))
-    .filter((snapshot) => {
-      const timestamp = Date.parse(snapshot.date);
-      return Number.isFinite(timestamp)
-        && timestamp >= event.startAtMs
-        && timestamp <= Math.min(nowMs, event.endAtMs);
-    })
-    .sort((a, b) => Date.parse(a.date) - Date.parse(b.date))
-    .map(({ date, value }) => ({ date, value }));
+  startingBalance?: number,
+  currentEquity?: number | null,
+): EventArenaChartPoint[] {
+  if (!accountId || nowMs < event.startAtMs || event.endAtMs < event.startAtMs) return [];
+  const endAtMs = Math.min(nowMs, event.endAtMs);
+  const pointsByTimestamp = new Map<number, EventArenaChartPoint>();
+
+  if (startingBalance != null && Number.isFinite(startingBalance)) {
+    pointsByTimestamp.set(event.startAtMs, {
+      date: new Date(event.startAtMs).toISOString(),
+      value: startingBalance,
+    });
+  }
+
+  for (const snapshot of snapshots) {
+    if (snapshot.accountId !== accountId || !Number.isFinite(snapshot.value)) continue;
+    const timestamp = Date.parse(snapshot.date);
+    if (!Number.isFinite(timestamp) || timestamp < event.startAtMs || timestamp > endAtMs) continue;
+    pointsByTimestamp.set(timestamp, { date: new Date(timestamp).toISOString(), value: snapshot.value });
+  }
+
+  if (nowMs <= event.endAtMs && currentEquity != null && Number.isFinite(currentEquity)) {
+    const timestamp = Math.max(event.startAtMs, nowMs);
+    pointsByTimestamp.set(timestamp, {
+      date: new Date(timestamp).toISOString(),
+      value: currentEquity,
+      isCurrent: true,
+    });
+  }
+
+  return [...pointsByTimestamp.values()].sort(
+    (a, b) => Date.parse(a.date) - Date.parse(b.date),
+  );
 }
 
 export function getEventArenaAccountEquity(
@@ -170,6 +194,13 @@ export function getEventArenaPerformance(
       : profitLoss / startingBalance * 100,
     buyingPower: account?.cash ?? null,
     completedTradeCount: transactions.length,
-    chartPoints: getEventArenaChartHistory(data.snapshots, enrollment.accountId, event, nowMs),
+    chartPoints: getEventArenaChartHistory(
+      data.snapshots,
+      enrollment.accountId,
+      event,
+      nowMs,
+      startingBalance,
+      equity,
+    ),
   };
 }

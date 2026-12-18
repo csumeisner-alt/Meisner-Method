@@ -24,7 +24,7 @@ export const POSITION_COLORS = [
 
 function fmtK(v: number) {
   if (Math.abs(v) >= 1_000_000) return `$${(v / 1_000_000).toFixed(1)}M`;
-  if (Math.abs(v) >= 1_000) return `$${(v / 1_000).toFixed(0)}k`;
+  if (Math.abs(v) >= 1_000) return `$${(v / 1_000).toFixed(1)}k`;
   return `$${v.toFixed(0)}`;
 }
 
@@ -39,13 +39,31 @@ export function PortfolioLineChart({
   width,
   height,
   referenceLine,
+  showSampleMarkers = false,
+  showArea = true,
+  maxGapMs,
 }: {
-  points: { date: string; value: number }[];
+  points: { date: string; value: number; isCurrent?: boolean }[];
   width: number;
   height: number;
   referenceLine?: { value: number; label?: string; color?: string };
+  showSampleMarkers?: boolean;
+  showArea?: boolean;
+  maxGapMs?: number;
 }) {
-  if (points.length < 2) {
+  const pointsByTime = new Map<number, { date: string; value: number; isCurrent?: boolean }>();
+  for (const point of points) {
+    const timestamp = Date.parse(point.date);
+    if (!Number.isFinite(timestamp) || !Number.isFinite(point.value)) continue;
+    const existing = pointsByTime.get(timestamp);
+    if (!existing || point.isCurrent || !existing.isCurrent) {
+      pointsByTime.set(timestamp, point);
+    }
+  }
+  const chartPoints = [...pointsByTime.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([, point]) => point);
+  if (chartPoints.length < 2) {
     return (
       <View style={{ width, height, alignItems: 'center', justifyContent: 'center' }}>
         <Text style={{ color: 'rgba(192,192,192,0.4)', fontSize: 12 }}>
@@ -55,41 +73,67 @@ export function PortfolioLineChart({
     );
   }
 
-  const values = points.map(p => p.value);
+  const values = chartPoints.map(p => p.value);
   const min = Math.min(...values, ...(referenceLine ? [referenceLine.value] : [])) * 0.99;
   const max = Math.max(...values, ...(referenceLine ? [referenceLine.value] : [])) * 1.01;
   const range = max - min || 1;
   const pad = { left: 56, right: 12, top: 16, bottom: 28 };
   const w = width - pad.left - pad.right;
   const h = height - pad.top - pad.bottom;
+  const startTime = Date.parse(chartPoints[0].date);
+  const endTime = Date.parse(chartPoints[chartPoints.length - 1].date);
+  const timeRange = endTime - startTime;
 
-  const toX = (i: number) => pad.left + (i / (points.length - 1)) * w;
+  const toX = (i: number) => {
+    const timestamp = Date.parse(chartPoints[i].date);
+    const position = timeRange > 0
+      ? (timestamp - startTime) / timeRange
+      : i / (chartPoints.length - 1);
+    return pad.left + position * w;
+  };
   const toY = (v: number) => pad.top + h - ((v - min) / range) * h;
 
-  const pathD = points
-    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${toX(i).toFixed(1)} ${toY(p.value).toFixed(1)}`)
-    .join(' ');
+  const pathSegments: string[] = [];
+  let segment = '';
+  chartPoints.forEach((point, index) => {
+    const previous = chartPoints[index - 1];
+    const timestamp = Date.parse(point.date);
+    const previousTimestamp = previous ? Date.parse(previous.date) : Number.NaN;
+    const startsSegment = index === 0
+      || (maxGapMs != null && timestamp - previousTimestamp > maxGapMs);
+    if (startsSegment && segment) pathSegments.push(segment);
+    segment = `${startsSegment ? 'M' : `${segment ? '' : 'M'}${segment ? ' L' : ''}`} ${toX(index).toFixed(1)} ${toY(point.value).toFixed(1)}`;
+  });
+  if (segment) pathSegments.push(segment);
+  const pathD = pathSegments.join(' ');
 
-  const areaD =
-    pathD +
-    ` L ${toX(points.length - 1).toFixed(1)} ${(pad.top + h).toFixed(1)}` +
+  const areaD = showArea && maxGapMs == null
+    ? pathD +
+    ` L ${toX(chartPoints.length - 1).toFixed(1)} ${(pad.top + h).toFixed(1)}` +
     ` L ${toX(0).toFixed(1)} ${(pad.top + h).toFixed(1)} Z`;
+    : '';
 
   const isUp = values[values.length - 1] >= values[0];
   const lineColor = isUp ? '#00e5a0' : '#ff3b3b';
   const areaColor = isUp ? 'rgba(0,229,160,0.08)' : 'rgba(255,59,59,0.08)';
 
-  const yTicks = [min, min + range * 0.5, max];
-  // Show first, last, and a middle label on x-axis (if enough points)
+  const yTicks = [min, min + range * 0.5, max]
+    .map((value) => ({ value, label: fmtK(value) }))
+    .filter((tick, index, all) => all.findIndex((candidate) => candidate.label === tick.label) === index);
   const xLabelIdxs = Array.from(
-    new Set([0, Math.floor((points.length - 1) / 2), points.length - 1])
-  );
+    new Set([0, Math.floor((chartPoints.length - 1) / 2), chartPoints.length - 1]),
+  ).filter((index, position, indexes) => {
+    const label = chartPoints[index].isCurrent ? 'Now' : fmtDate(chartPoints[index].date);
+    return indexes.findIndex((candidate) => (
+      chartPoints[candidate].isCurrent ? 'Now' : fmtDate(chartPoints[candidate].date)
+    ) === label) === position;
+  });
 
   return (
     <Svg width={width} height={height}>
       {/* Grid lines */}
-      {yTicks.map((v, i) => {
-        const y = toY(v);
+      {yTicks.map(({ value, label }, i) => {
+        const y = toY(value);
         return (
           <React.Fragment key={i}>
             <Line
@@ -101,14 +145,14 @@ export function PortfolioLineChart({
               textAnchor="end" fontSize={9}
               fill="rgba(192,192,192,0.45)"
             >
-              {fmtK(v)}
+              {label}
             </SvgText>
           </React.Fragment>
         );
       })}
 
       {/* Area fill */}
-      <Path d={areaD} fill={areaColor} />
+      {areaD ? <Path d={areaD} fill={areaColor} /> : null}
 
       {referenceLine && (
         <>
@@ -138,10 +182,21 @@ export function PortfolioLineChart({
       {/* Line */}
       <Path d={pathD} stroke={lineColor} strokeWidth={2} fill="none" />
 
+      {showSampleMarkers && chartPoints.slice(0, -1).map((point, index) => (
+        <Circle
+          key={`sample-${point.date}`}
+          cx={toX(index)}
+          cy={toY(point.value)}
+          r={2}
+          fill={lineColor}
+          opacity={0.8}
+        />
+      ))}
+
       {/* Start dot */}
       <Circle cx={toX(0)} cy={toY(values[0])} r={3} fill={lineColor} />
       {/* End dot */}
-      <Circle cx={toX(points.length - 1)} cy={toY(values[points.length - 1])} r={4} fill={lineColor} />
+      <Circle cx={toX(chartPoints.length - 1)} cy={toY(values[values.length - 1])} r={4} fill={lineColor} />
 
       {/* X-axis labels */}
       {xLabelIdxs.map(i => (
@@ -151,7 +206,7 @@ export function PortfolioLineChart({
           textAnchor="middle" fontSize={9}
           fill="rgba(192,192,192,0.45)"
         >
-          {i === points.length - 1 ? 'Now' : fmtDate(points[i].date)}
+          {chartPoints[i].isCurrent ? 'Now' : fmtDate(chartPoints[i].date)}
         </SvgText>
       ))}
     </Svg>
