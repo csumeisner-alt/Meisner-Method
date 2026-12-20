@@ -15,6 +15,12 @@ Standalone esbuild browser fixtures need Expo-style resolution when they import 
 
 **How to apply:** reproduce Metro's browser resolution in the fixture rather than changing production rendering to accommodate an incomplete test bundler.
 
+Chromium's `--window-size` can retain a 500px layout viewport even when a smaller phone width is requested; use DevTools `Emulation.setDeviceMetricsOverride` for exact narrow-screen checks.
+
+**Why:** a 320px test that actually renders at 500px can miss real mobile overflow.
+
+**How to apply:** assert `window.innerWidth` against the requested width before trusting a browser fixture's responsive-layout result.
+
 For transient loading and retry states in browser fixtures, hold the mocked promise or timer and release it explicitly instead of relying on short real-time sleeps.
 
 **Why:** parallel browser tests can delay the harness past a nominal 80–300 ms observation window, making a correctly rendered loading state or delayed retry appear flaky.

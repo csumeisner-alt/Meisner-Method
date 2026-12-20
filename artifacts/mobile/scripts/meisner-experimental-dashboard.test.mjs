@@ -122,7 +122,9 @@ async function renderAtWidth(bundle, width) {
     if (!port) throw new Error("Timed out waiting for Chromium's debugging port.");
 
     const targetResponse = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" });
-    assert.ok(targetResponse.ok, `Could not create a Chromium page: ${await targetResponse.text()}`);
+    if (!targetResponse.ok) {
+      throw new Error(`Could not create a Chromium page: ${await targetResponse.text()}`);
+    }
     const target = await targetResponse.json();
     socket = new WebSocket(target.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => {
@@ -211,6 +213,7 @@ test("dashboard sections stay inside narrow phone widths and notifications remai
   for (const width of [320, 390]) {
     const result = await renderAtWidth(bundle, width);
     assert.equal(result.hasDashboard, true);
+    assert.equal(result.viewportWidth, width, `Browser fixture did not emulate the requested ${width}px viewport`);
     assert.ok(
       result.dashboardWidth <= width + 1,
       `Dashboard exceeded ${width}px (viewport ${result.viewportWidth}, page ${result.documentWidth}): ${JSON.stringify(result.overflowing)}`,

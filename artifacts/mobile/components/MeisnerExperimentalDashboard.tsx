@@ -239,7 +239,7 @@ const styles = StyleSheet.create({
   probabilityHeading: { fontSize: 8, letterSpacing: 0.8, fontFamily: 'Inter_700Bold', marginBottom: -8 },
   probabilityRow: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12, flexDirection: 'row', gap: 10 },
   probability: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  gauge: { width: 43, height: 43, borderWidth: 4, borderRadius: 22, alignItems: 'center', justifyContent: 'center', opacity: 0.75 },
+  gauge: { width: 43, height: 43, borderWidth: 4, borderStyle: 'dashed', borderRadius: 22, alignItems: 'center', justifyContent: 'center', opacity: 0.75 },
   gaugeValue: { fontSize: 13, fontFamily: 'Inter_700Bold' },
   probabilityCopy: { flex: 1, minWidth: 0, gap: 2 },
   probabilityLabel: { fontSize: 9, lineHeight: 13, fontFamily: 'Inter_600SemiBold', flexShrink: 1 },
