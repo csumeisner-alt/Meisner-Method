@@ -34,6 +34,7 @@ import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useApi } from '@/hooks/useApi';
 
 import { AfterburnerSignalHistory } from '@/components/AfterburnerSignalHistory';
+import MeisnerExperimentalDashboard from '@/components/MeisnerExperimentalDashboard';
 
 const REFRESH_INTERVAL_MS = 2 * 60_000;
 const CHECKING_REFRESH_INTERVAL_MS = 15_000;
@@ -109,6 +110,7 @@ export default function OperationFastAndFuriousScreen() {
   const colors = useColors();
   const window = useWindowDimensions();
   const { apiFetch } = useApi();
+  const [activeDashboard, setActiveDashboard] = useState<'afterburner' | 'meisner'>('afterburner');
   const {
     status: pushPermissionStatus,
     registrationError: pushRegistrationError,
@@ -465,6 +467,7 @@ export default function OperationFastAndFuriousScreen() {
     if (focused) return;
     setPin('');
     setAuthorized(false);
+    setActiveDashboard('afterburner');
     setQuotes([]);
     setStrategy(null);
     setChartStatus('unavailable');
@@ -605,6 +608,79 @@ export default function OperationFastAndFuriousScreen() {
           </View>
         ) : (
           <>
+            <View
+              testID="operation-fast-and-furious-dashboard-navigation"
+              accessibilityRole="tablist"
+              style={[styles.dashboardTabs, { backgroundColor: colors.background, borderColor: colors.border }]}
+            >
+              <Pressable
+                testID="afterburner1-dashboard-tab"
+                accessibilityRole="tab"
+                accessibilityState={{ selected: activeDashboard === 'afterburner' }}
+                onPress={() => setActiveDashboard('afterburner')}
+                style={[
+                  styles.dashboardTab,
+                  {
+                    borderColor: activeDashboard === 'afterburner' ? colors.primary : colors.border,
+                    backgroundColor: activeDashboard === 'afterburner' ? colors.primary + '18' : 'transparent',
+                  },
+                ]}
+              >
+                <Feather
+                  name="zap"
+                  size={15}
+                  color={activeDashboard === 'afterburner' ? colors.primary : colors.mutedForeground}
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.dashboardTabLabel,
+                    {
+                      color: activeDashboard === 'afterburner' ? colors.primary : colors.mutedForeground,
+                      fontFamily: 'Inter_700Bold',
+                    },
+                  ]}
+                >
+                  AFTERBURNER 1
+                </Text>
+              </Pressable>
+              <Pressable
+                testID="meisner-experimental-dashboard-tab"
+                accessibilityRole="tab"
+                accessibilityLabel="Open Meisner Experimental dashboard"
+                accessibilityState={{ selected: activeDashboard === 'meisner' }}
+                onPress={() => setActiveDashboard('meisner')}
+                style={[
+                  styles.dashboardTab,
+                  {
+                    borderColor: activeDashboard === 'meisner' ? colors.vaultBlue : colors.border,
+                    backgroundColor: activeDashboard === 'meisner' ? colors.vaultBlue + '18' : 'transparent',
+                  },
+                ]}
+              >
+                <Feather
+                  name="sliders"
+                  size={15}
+                  color={activeDashboard === 'meisner' ? colors.vaultBlue : colors.mutedForeground}
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.dashboardTabLabel,
+                    {
+                      color: activeDashboard === 'meisner' ? colors.vaultBlue : colors.mutedForeground,
+                      fontFamily: 'Inter_700Bold',
+                    },
+                  ]}
+                >
+                  MEISNER EXPERIMENTAL
+                </Text>
+              </Pressable>
+            </View>
+            {activeDashboard === 'meisner' ? (
+              <MeisnerExperimentalDashboard />
+            ) : (
+              <>
             <View
               testID="afterburner1-strategy-status"
               accessibilityLiveRegion="polite"
@@ -1103,6 +1179,8 @@ export default function OperationFastAndFuriousScreen() {
                 Recommendations are not executed trades. This dashboard does not place orders or change user portfolios.
               </Text>
             </View>
+              </>
+            )}
           </>
         )}
       </KeyboardAwareScrollViewCompat>
@@ -1249,6 +1327,9 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   content: { flexGrow: 1, paddingHorizontal: 18, gap: 15, alignItems: 'center' },
   header: { width: '100%', maxWidth: 720, flexDirection: 'row', alignItems: 'center', gap: 13, marginBottom: 5 },
+  dashboardTabs: { width: '100%', maxWidth: 720, flexDirection: 'row', gap: 7, borderWidth: 1, borderRadius: 14, padding: 4 },
+  dashboardTab: { flex: 1, minWidth: 0, minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 7, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  dashboardTabLabel: { fontSize: 9, letterSpacing: 0.35, flexShrink: 1 },
   backButton: { width: 42, height: 42, borderRadius: 21, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   headerCopy: { flex: 1, gap: 3 },
   kicker: { fontSize: 10, letterSpacing: 1.4, fontFamily: 'Inter_700Bold' },
