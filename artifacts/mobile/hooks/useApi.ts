@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
-const BASE_URL = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
+import { Platform } from 'react-native';
+const BASE_URL = Platform.OS === 'web' ? '' : `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
 
 /**
  * Error thrown by `apiFetch` for non-2xx responses. Carries the HTTP status

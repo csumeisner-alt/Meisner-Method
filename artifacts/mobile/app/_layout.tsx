@@ -30,8 +30,10 @@ import {
   setDiagnosticRoute,
 } from '@/lib/crashDiagnosticsRuntime';
 
-// Set API base URL for Expo (needs absolute URL since it runs outside the web proxy)
-setBaseUrl(`https://${process.env.EXPO_PUBLIC_DOMAIN}`);
+// Native Expo runs outside Replit's web proxy and needs an absolute API URL.
+// Browser preview shares the Expo origin; relative /api requests avoid a
+// cross-origin CORS preflight that can be dropped on a phone browser.
+setBaseUrl(Platform.OS === 'web' ? null : `https://${process.env.EXPO_PUBLIC_DOMAIN}`);
 
 SplashScreen.preventAutoHideAsync();
 
