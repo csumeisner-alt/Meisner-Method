@@ -44,6 +44,11 @@ test("dashboard checks the PIN through the API and never stores or ships it in t
   assert.doesNotMatch(screen, /7373|OPERATION_FAST_AND_FURIOUS_PIN|AsyncStorage/);
 });
 
+test("browser preview sends API calls same-origin while native keeps the API domain", () => {
+  assert.match(layout, /setBaseUrl\(Platform\.OS === 'web' \? null : `https:\/\/\$\{process\.env\.EXPO_PUBLIC_DOMAIN\}`\)/);
+  assert.match(readSource("../hooks/useApi.ts"), /Platform\.OS === 'web' \? '' : `https:\/\/\$\{process\.env\.EXPO_PUBLIC_DOMAIN\}`/);
+});
+
 test("unlock opens AFTERBURNER directly without retired controls", () => {
   assert.doesNotMatch(screen, /moon[ -]?1|StrategySelector/i);
   assert.match(screen, /<AfterburnerStrategyChart/);
