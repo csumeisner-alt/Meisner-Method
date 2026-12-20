@@ -1,4 +1,4 @@
-// Evaluate the pure production functions against the archived snapshot.
+// Evaluate the archived pure functions against the archived snapshot.
 // Do not import strategy-store, notification, or worker entry points.
 import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -7,7 +7,7 @@ import {
   buildMoon1PriceChart,
   replayMoon1History,
   validateMoon1History,
-} from "../../artifacts/api-server/src/lib/moon1Strategy.ts";
+} from "./archived-moon1-replay.ts";
 
 const dir = resolve(process.argv[2] ?? "generated-artifacts/moon1-audit");
 const snapshot = JSON.parse(await readFile(resolve(dir, "ohlc.json"), "utf8"));
@@ -21,9 +21,8 @@ const manifestPath = resolve(dir, "manifest.json");
 const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
 manifest.productionSourceHashes = {};
 for (const path of [
-  "artifacts/api-server/src/lib/moon1Strategy.ts",
-  "artifacts/api-server/src/lib/moon1StrategyStore.ts",
-  "artifacts/api-server/src/lib/fetch_moon1_history.py",
+  "scripts/audits/archived-moon1-replay.ts",
+  "artifacts/api-server/src/lib/fetch_afterburner_backtest.py",
   "artifacts/api-server/src/lib/afterburnerV5.ts",
 ]) {
   manifest.productionSourceHashes[path] = createHash("sha256")

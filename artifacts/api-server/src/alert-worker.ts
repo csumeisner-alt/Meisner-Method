@@ -10,6 +10,7 @@
  *              node --experimental-strip-types src/alert-worker.ts (dev)
  */
 
+import { strategyConnections } from "./lib/strategyConnections.ts";
 import pg from "pg";
 import { logger } from "./lib/logger.js";
 import {
@@ -38,18 +39,6 @@ import {
   type AfterburnerHealthIssue,
 } from "./lib/afterburnerNotificationStore.js";
 import { deliverAfterburnerNotifications } from "./lib/afterburnerNotificationDelivery.js";
-import { fetchMoon1History } from "./lib/moon1HistoryProvider.js";
-import { InvalidMoon1HistoryError } from "./lib/moon1Strategy.js";
-import {
-  markMoon1DataUnavailable,
-  runMoon1StrategyCycle,
-} from "./lib/moon1StrategyStore.js";
-import {
-  deliverMoon1Notifications,
-  recordMoon1HealthIssue,
-  resolveMoon1HealthIssue,
-  type Moon1HealthIssue,
-} from "./lib/moon1NotificationStore.js";
 import { processDueLightningRoundOrders } from "./lib/lightningRoundExecution.js";
 import {
   runLightningRoundCompletionCycle,
@@ -63,7 +52,7 @@ import {
 
 const { Pool } = pg;
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, ...strategyConnections });
 pool.on("error", (err) => {
   // Keep a transient database connection reset from terminating the worker.
   // The next cycle will retry its schema/alert queries.
@@ -325,97 +314,6 @@ async function runAfterburnerNotificationCycle(): Promise<void> {
   } catch (error) {
     logger.warn({ err: error }, "[afterburner] notification outbox cycle failed; pending items remain stored");
   }
-}
-
-let moon1CycleRunning = false;
-
-async function runMoon1StrategyCycleSafely(): Promise<void> {
-  if (moon1CycleRunning) return;
-  moon1CycleRunning = true;
-  try {
-    let history: Awaited<ReturnType<typeof fetchMoon1History>>;
-    try {
-      history = await fetchMoon1History();
-    } catch (error) {
-      const issue: Moon1HealthIssue = error instanceof InvalidMoon1HistoryError
-        && /stale/i.test(error.message)
-        ? "stale_data"
-        : "market_data_unavailable";
-      await markMoon1UnavailableSafely(error);
-      await recordMoon1HealthIssueSafely(issue);
-      logger.warn({ err: error, issue }, "[moon1] completed VOO/SPXL daily history unavailable; no signal generated");
-      return;
-    }
-
-    const result = await runMoon1StrategyCycle(pool, history);
-    for (const issue of ["stale_data", "market_data_unavailable", "evaluation_failure", "worker_unavailable"] as const) {
-      await resolveMoon1HealthIssue(pool, issue).catch((error) => {
-        logger.warn({ err: error, issue }, "[moon1] recovered health incident could not be closed");
-      });
-    }
-    logger.info(
-      {
-        currentPosition: result.state.currentPosition,
-        latestCompletedSession: result.state.latestCompletedSession,
-        confirmedSignals: result.liveSignals.length,
-        tradeCount: result.result.trades.length,
-      },
-      "[moon1] independent strategy cycle completed; recommendations do not place brokerage trades",
-    );
-    for (const signal of result.liveSignals) {
-      logger.info({ signal }, "[moon1] position recommendation confirmed");
-    }
-  } catch (error) {
-    await markMoon1UnavailableSafely(error);
-    await recordMoon1HealthIssueSafely("evaluation_failure");
-    logger.warn({ err: error }, "[moon1] strategy evaluation failed; no signal generated");
-  } finally {
-    moon1CycleRunning = false;
-  }
-}
-
-async function markMoon1UnavailableSafely(error: unknown): Promise<void> {
-  try {
-    const message = error instanceof Error ? error.message : "MOON 1 data or evaluation is unavailable.";
-    await markMoon1DataUnavailable(pool, message);
-  } catch (persistError) {
-    logger.warn({ err: persistError }, "[moon1] could not persist data-unavailable state");
-  }
-}
-
-async function recordMoon1HealthIssueSafely(issue: Moon1HealthIssue): Promise<void> {
-  try {
-    const result = await recordMoon1HealthIssue(pool, issue);
-    if (result.opened) logger.warn({ issue, incidentId: result.incidentId }, "[moon1] health incident opened");
-  } catch (error) {
-    logger.warn({ err: error, issue }, "[moon1] health incident could not be persisted");
-  }
-}
-
-async function runMoon1NotificationCycle(): Promise<void> {
-  try {
-    const stats = await deliverMoon1Notifications(pool);
-    if (stats.claimed || stats.delivered || stats.retried || stats.failed || stats.uncertain || stats.suppressed) {
-      logger.info({ ...stats }, "[moon1] independent notification outbox cycle processed");
-    }
-  } catch (error) {
-    logger.warn({ err: error }, "[moon1] notification cycle failed; queued alerts remain stored");
-  }
-}
-
-function startMoon1WorkerLoop(): void {
-  const scheduleNext = () => {
-    setTimeout(async () => {
-      await runMoon1StrategyCycleSafely();
-      await runMoon1NotificationCycle();
-      scheduleNext();
-    }, CHECK_INTERVAL_MS);
-  };
-  void (async () => {
-    await runMoon1StrategyCycleSafely();
-    await runMoon1NotificationCycle();
-    scheduleNext();
-  })();
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -684,9 +582,6 @@ async function main(): Promise<void> {
     deliver: runAfterburnerNotificationCycle,
     onError: (error) => logger.warn({ err: error }, "[afterburner] closing snapshot loop failed; retrying"),
   });
-  // MOON 1 has its own daily-price replay, state, ledger, and notification loop.
-  // It does not consume or change AFTERBURNER's 3 p.m. snapshot schedule.
-  startMoon1WorkerLoop();
 
   // Arm precise start-time executions as soon as the worker is ready. The
   // regular cycle below remains a recovery path for missed timers/restarts.

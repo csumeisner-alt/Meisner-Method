@@ -165,8 +165,8 @@ buildAll()
         path.resolve(artifactDir, "dist/fetch_afterburner_history.py")
       ),
       copyFile(
-        path.resolve(artifactDir, "src/lib/fetch_moon1_history.py"),
-        path.resolve(artifactDir, "dist/fetch_moon1_history.py")
+        path.resolve(artifactDir, "src/lib/fetch_afterburner_backtest.py"),
+        path.resolve(artifactDir, "dist/fetch_afterburner_backtest.py")
       ),
       copyFile(
         path.resolve(artifactDir, "src/lib/fetch_afterburner_price_seed.py"),

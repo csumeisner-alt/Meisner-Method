@@ -44,27 +44,12 @@ test("dashboard checks the PIN through the API and never stores or ships it in t
   assert.doesNotMatch(screen, /7373|OPERATION_FAST_AND_FURIOUS_PIN|AsyncStorage/);
 });
 
-test("strategy selector keeps MOON 1 separate from AFTERBURNER data and controls", () => {
-  assert.match(screen, /type StrategyId = 'afterburner1' \| 'moon1'/);
-  assert.match(screen, /label: 'AFTERBURNER 1'/);
-  assert.match(screen, /label: 'MOON 1'/);
-  assert.match(screen, /testID="operation-fast-and-furious-strategy-dropdown"/);
-  assert.match(screen, /testID=\{`operation-fast-and-furious-strategy-option-\$\{strategy\.id\}`\}/);
-  assert.match(screen, /onSelect\(strategy\.id\)/);
-
-  const strategyView = screen.slice(
-    screen.indexOf("selectedStrategy === 'afterburner1' ?"),
-    screen.indexOf("function NotificationPreferenceRow"),
-  );
-  assert.match(strategyView, /<AfterburnerStrategyChart/);
-  assert.match(strategyView, /<AfterburnerSignalHistory/);
-  assert.match(strategyView, /afterburner1-notification-preferences/);
-  assert.match(strategyView, /<Moon1StrategyDashboard/);
-  assert.match(strategyView, /dashboard=\{moon1Dashboard\}/);
-  assert.match(strategyView, /onRefresh=\{\(\) => \{ void refreshMoon1Dashboard\(\); \}\}/);
-  assert.match(screen, /await getMoon1StrategyDashboard/);
-  assert.match(screen, /await updateMoon1NotificationPreferences/);
-  assert.match(screen, /setMoon1Dashboard\(null\)/);
+test("unlock opens AFTERBURNER directly without retired controls", () => {
+  assert.doesNotMatch(screen, /moon[ -]?1|StrategySelector/i);
+  assert.match(screen, /<AfterburnerStrategyChart/);
+  assert.match(screen, /<AfterburnerSignalHistory/);
+  assert.match(screen, /afterburner1-notification-preferences/);
+  assert.doesNotMatch(readSource("../hooks/usePushNotifications.ts"), /moon1-alerts/);
 });
 
 test("older or partial AFTERBURNER payloads cannot feed missing arrays into chart views", () => {

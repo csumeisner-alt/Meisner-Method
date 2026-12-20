@@ -1,5 +1,5 @@
 import type { AfterburnerSignalHistoryEntry } from "./afterburnerSignalLedger.ts";
-import type { Moon1DailyBar, Moon1Position, ValidatedMoon1History } from "./moon1Strategy.ts";
+import type { BacktestDailyBar, BacktestPosition, ValidatedBacktestHistory } from "./afterburnerDailyPrices.ts";
 
 export type AfterburnerTradeOutcome = "WIN" | "LOSS" | "OPEN" | "UNRESOLVED";
 
@@ -38,7 +38,7 @@ export interface AfterburnerBacktestSummary {
   totalRealizedReturnPercent: number;
   totalRealizedProfitLoss: number;
   currentOpenPosition: {
-    position: Moon1Position;
+    position: BacktestPosition;
     openedAt: string;
     entryPrice: number;
     asOfSession: string;
@@ -68,9 +68,9 @@ const SOURCE_LABEL = "Yahoo split-adjusted daily opens · dividends excluded";
 const COST_LABEL = "Transaction costs excluded · no saved cost assumption";
 
 function priceAt(
-  position: Moon1Position,
+  position: BacktestPosition,
   sessionDate: string,
-  barsByDate: ReadonlyMap<string, { voo: Moon1DailyBar; spxl: Moon1DailyBar }>,
+  barsByDate: ReadonlyMap<string, { voo: BacktestDailyBar; spxl: BacktestDailyBar }>,
   field: "open" | "close",
 ): number | null {
   const bars = barsByDate.get(sessionDate);
@@ -79,7 +79,7 @@ function priceAt(
 
 function unavailableResult(
   signals: readonly AfterburnerSignalHistoryEntry[],
-  history: ValidatedMoon1History | null,
+  history: ValidatedBacktestHistory | null,
 ): AfterburnerBacktest {
   const spxlOpenByDate = new Map((history?.spxlCandles ?? []).map((bar) => [bar.sessionDate, bar.open]));
   return {
@@ -107,7 +107,7 @@ function unavailableResult(
  */
 export function buildAfterburnerBacktest(
   signalHistory: readonly AfterburnerSignalHistoryEntry[],
-  history: ValidatedMoon1History | null,
+  history: ValidatedBacktestHistory | null,
   startingCapital = STARTING_CAPITAL,
 ): AfterburnerBacktest {
   if (!history || !Number.isFinite(startingCapital) || startingCapital <= 0) {
@@ -116,7 +116,7 @@ export function buildAfterburnerBacktest(
 
   const vooByDate = new Map(history.vooCandles.map((bar) => [bar.sessionDate, bar]));
   const spxlByDate = new Map(history.spxlCandles.map((bar) => [bar.sessionDate, bar]));
-  const barsByDate = new Map<string, { voo: Moon1DailyBar; spxl: Moon1DailyBar }>();
+  const barsByDate = new Map<string, { voo: BacktestDailyBar; spxl: BacktestDailyBar }>();
   for (const date of history.expectedSessions) {
     const voo = vooByDate.get(date);
     const spxl = spxlByDate.get(date);

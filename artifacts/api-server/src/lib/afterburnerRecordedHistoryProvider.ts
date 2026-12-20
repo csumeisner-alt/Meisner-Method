@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
+import { strategyConnections } from "./strategyConnections.ts";
 import pg from "pg";
 import { createRecordedHistoryProvider } from "./afterburnerPriceBook.ts";
 import { fetchClosingQuotePayload, type ClosingSession } from "./afterburnerClosingSnapshot.ts";
@@ -10,7 +11,7 @@ const runFile = promisify(execFile);
 const script = fileURLToPath(new URL("./fetch_afterburner_price_seed.py", import.meta.url));
 const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
-  connectionTimeoutMillis: 5_000,
+  ...strategyConnections,
   query_timeout: 15_000,
 });
 // Per-query errors propagate through the caller's normal data-health handling.

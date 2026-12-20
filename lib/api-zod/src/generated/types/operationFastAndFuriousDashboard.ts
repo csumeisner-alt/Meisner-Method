@@ -24,6 +24,8 @@ export interface OperationFastAndFuriousDashboard {
   chartStatus: OperationFastAndFuriousDashboardChartStatus;
   chartPoints: AfterburnerDailyChartPoint[];
   signalHistory: AfterburnerSignalHistoryEntry[];
+  /** Historical execution prices are loading. Refresh shortly for modeled trades. */
+  backtestLoading?: boolean;
   backtest: AfterburnerBacktest;
   notificationPreferences: AfterburnerNotificationPreferences;
   notificationPreferencesStatus: OperationFastAndFuriousDashboardNotificationPreferencesStatus;

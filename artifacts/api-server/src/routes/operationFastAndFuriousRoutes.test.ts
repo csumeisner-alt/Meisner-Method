@@ -18,7 +18,7 @@ import type {
   AfterburnerNotificationDeliveryStatus,
   AfterburnerNotificationPreferences,
 } from "../lib/afterburnerNotificationStore.ts";
-import type { ValidatedMoon1History } from "../lib/moon1Strategy.ts";
+import type { ValidatedBacktestHistory } from "../lib/afterburnerDailyPrices.ts";
 import { advancePinBuckets } from "../lib/afterburnerPinSecurity.ts";
 
 const CLIENT_ID = "test-installation-12345";
@@ -100,7 +100,7 @@ function signalHistoryFixture(): AfterburnerSignalHistoryEntry[] {
   }];
 }
 
-function backtestHistoryFixture(): ValidatedMoon1History {
+function backtestHistoryFixture(): ValidatedBacktestHistory {
   const base = dashboardHistory();
   const vooCandles = base.candles.map((bar) => ({
     ...bar,
@@ -188,7 +188,7 @@ async function withApi(
     installationId: string,
   ) => Promise<{ items: AfterburnerNotificationDeliveryStatus[]; hasMore: boolean }>,
   getHealthIssueOpenedAt: () => Promise<string | null> = async () => null,
-  getBacktestHistory: () => Promise<ValidatedMoon1History> = async () => backtestHistoryFixture(),
+  getBacktestHistory: () => Promise<ValidatedBacktestHistory> = async () => backtestHistoryFixture(),
 ) {
   const app = express();
   app.use(express.json());
@@ -365,45 +365,15 @@ test("dashboard requires a configured PIN and never exposes market quotes withou
   });
 });
 
-test("MOON 1 dashboard and notification endpoints require the shared PIN before data access", async () => {
-  await withApi(
-    async () => 600,
-    () => "1234",
-    async (baseUrl) => {
-      const dashboard = await fetch(`${baseUrl}/operation-fast-and-furious/moon-1/dashboard`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Operation-Client-Id": CLIENT_ID,
-        },
-        body: JSON.stringify({ pin: "9999" }),
+test("retired strategy endpoints are not served", async () => {
+  await withApi(async () => 600, () => "1234", async (baseUrl) => {
+    for (const path of ["dashboard", "notification-preferences", "notification-delivery-status"]) {
+      const response = await fetch(`${baseUrl}/operation-fast-and-furious/moon-1/${path}`, {
+        method: path === "notification-preferences" ? "PUT" : "POST",
       });
-      assert.equal(dashboard.status, 401);
-      assert.equal((await dashboard.json() as any).error, "INVALID_PIN");
-
-      const preferences = await fetch(`${baseUrl}/operation-fast-and-furious/moon-1/notification-preferences`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Operation-Client-Id": CLIENT_ID,
-        },
-        body: JSON.stringify({ pin: "9999", signalsEnabled: true, healthEnabled: true }),
-      });
-      assert.equal(preferences.status, 401);
-      assert.equal((await preferences.json() as any).error, "INVALID_PIN");
-
-      const deliveryStatus = await fetch(`${baseUrl}/operation-fast-and-furious/moon-1/notification-delivery-status`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Operation-Client-Id": CLIENT_ID,
-        },
-        body: JSON.stringify({ pin: "9999" }),
-      });
-      assert.equal(deliveryStatus.status, 401);
-      assert.equal((await deliveryStatus.json() as any).error, "INVALID_PIN");
-    },
-  );
+      assert.equal(response.status, 404);
+    }
+  });
 });
 
 test("dashboard rejects missing or malformed anonymous client IDs before checking PINs", async () => {
@@ -500,6 +470,31 @@ test("valid PIN returns only the current VOO and SPXL quotes without login", asy
     assert.deepEqual(body.signalHistory, []);
     assert.deepEqual(fetched.sort(), ["SPXL", "VOO"]);
   });
+});
+
+test("slow backtest prices do not block dashboard access or obscure the chart", async () => {
+  let ready = false;
+  await withApi(async () => 600, () => "1234", async (baseUrl) => {
+    const load = async () => {
+      const response = await fetch(`${baseUrl}/operation-fast-and-furious/dashboard`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-operation-client-id": CLIENT_ID },
+        body: JSON.stringify({ pin: "1234" }),
+        signal: AbortSignal.timeout(5000),
+      });
+      assert.equal(response.status, 200);
+      return await response.json() as any;
+    };
+    const first = await load();
+    assert.equal(first.chartStatus, "available");
+    assert.equal(first.backtestLoading, true);
+    assert.equal(first.backtest.status, "unavailable");
+    ready = true;
+    const second = await load();
+    assert.equal(second.backtestLoading, false);
+    assert.equal(second.backtest.status, "available");
+  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+  async () => ready ? backtestHistoryFixture() : new Promise<ValidatedBacktestHistory>(() => {}));
 });
 
 test("authorized dashboard exposes saved AFTERBURNER state without placing trades", async () => {

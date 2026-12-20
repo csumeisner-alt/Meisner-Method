@@ -16,10 +16,7 @@ import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   getOperationFastAndFuriousDashboard,
-  getMoon1StrategyDashboard,
-  updateMoon1NotificationPreferences,
   useInitializeAfterburnerV5ManualPosition,
-  type Moon1Dashboard,
   type AfterburnerNotificationDeliveryStatusItem,
   type AfterburnerNotificationDeliveryStatusResponse,
   type AfterburnerDailyChartPoint,
@@ -37,7 +34,6 @@ import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useApi } from '@/hooks/useApi';
 
 import { AfterburnerSignalHistory } from '@/components/AfterburnerSignalHistory';
-import { Moon1StrategyDashboard } from '@/components/Moon1StrategyDashboard';
 
 const REFRESH_INTERVAL_MS = 2 * 60_000;
 const CHECKING_REFRESH_INTERVAL_MS = 15_000;
@@ -54,8 +50,6 @@ type PendingUnlockUiTiming = UnlockTimingContext & {
   networkApiMs: number;
 };
 
-type StrategyId = 'afterburner1' | 'moon1';
-
 const EMPTY_AFTERBURNER_BACKTEST: AfterburnerBacktest = {
   status: 'unavailable',
   startingCapital: 100_000,
@@ -66,11 +60,6 @@ const EMPTY_AFTERBURNER_BACKTEST: AfterburnerBacktest = {
   trades: [],
   signalMarkers: [],
 };
-
-const STRATEGIES: { id: StrategyId; label: string; subtitle: string }[] = [
-  { id: 'afterburner1', label: 'AFTERBURNER 1', subtitle: 'V5 · VOO 100-day trend strategy' },
-  { id: 'moon1', label: 'MOON 1', subtitle: 'VOO trend + SPXL recovery strategy' },
-];
 
 function formatPrice(price: number | null) {
   return price == null
@@ -128,7 +117,6 @@ export default function OperationFastAndFuriousScreen() {
   } = usePushNotifications();
   const [focused, setFocused] = useState(false);
   const [installationId, setInstallationId] = useState('');
-  const [selectedStrategy, setSelectedStrategy] = useState<StrategyId>('afterburner1');
   const { mutateAsync: initializeStrategy } = useInitializeAfterburnerV5ManualPosition({
     request: installationId
       ? { headers: { 'X-Operation-Client-Id': installationId } }
@@ -142,12 +130,9 @@ export default function OperationFastAndFuriousScreen() {
   const [chartPoints, setChartPoints] = useState<AfterburnerDailyChartPoint[]>([]);
   const [signalHistory, setSignalHistory] = useState<AfterburnerSignalHistoryEntry[]>([]);
   const [backtest, setBacktest] = useState<AfterburnerBacktest>(EMPTY_AFTERBURNER_BACKTEST);
+  const [backtestLoading, setBacktestLoading] = useState(false);
+  const dashboardRequest = useRef<AbortController | null>(null);
   const chartRef = useRef<AfterburnerStrategyChartHandle>(null);
-  const [moon1Dashboard, setMoon1Dashboard] = useState<Moon1Dashboard | null>(null);
-  const [moon1Loading, setMoon1Loading] = useState(false);
-  const [moon1Error, setMoon1Error] = useState('');
-  const [moon1NotificationSaving, setMoon1NotificationSaving] = useState(false);
-  const [moon1NotificationError, setMoon1NotificationError] = useState('');
   const [notificationPreferences, setNotificationPreferences] = useState({
     signalsEnabled: false,
     healthEnabled: false,
@@ -159,7 +144,6 @@ export default function OperationFastAndFuriousScreen() {
   const [deliveryStatusState, setDeliveryStatusState] = useState<'idle' | 'loading' | 'available' | 'unavailable'>('idle');
   const [deliveryStatusHasMore, setDeliveryStatusHasMore] = useState(false);
   const deliveryStatusBusyRef = useRef(false);
-  const moon1RefreshBusyRef = useRef(false);
   const notificationMutationVersionRef = useRef(0);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -214,6 +198,9 @@ export default function OperationFastAndFuriousScreen() {
     setError('');
     const notificationVersion = notificationMutationVersionRef.current;
     const requestStartedAt = timingNow();
+    const controller = new AbortController();
+    dashboardRequest.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 35_000);
     try {
       if (unlockTiming) {
         console.info('[afterburner-unlock-timing]', {
@@ -226,12 +213,19 @@ export default function OperationFastAndFuriousScreen() {
       const response = await getOperationFastAndFuriousDashboard(
         { pin: pinValue },
         {
+          signal: controller.signal,
+          ...(Platform.OS === 'web' && __DEV__ ? { credentials: 'include' as const } : {}),
           headers: {
             'X-Operation-Client-Id': installationId,
             ...(unlockTiming ? { 'X-Afterburner-Request-Id': unlockTiming.requestId } : {}),
           },
         },
       );
+      if (dashboardRequest.current !== controller) return false;
+      if (!response || typeof response !== 'object' || Array.isArray(response)
+        || (!response.strategy && !Array.isArray(response.quotes))) {
+        throw new Error('Invalid dashboard response');
+      }
       // The installed app and API can briefly be on different release versions.
       // Keep an older/partial dashboard payload from reaching array-based views.
       const quotes = Array.isArray(response?.quotes) ? response.quotes : [];
@@ -261,6 +255,7 @@ export default function OperationFastAndFuriousScreen() {
       setChartPoints(chartPoints);
       setSignalHistory(signalHistory);
       setBacktest(backtest);
+      setBacktestLoading(response.backtestLoading === true);
       if (notificationMutationVersionRef.current === notificationVersion) {
         setNotificationPreferences(response.notificationPreferences ?? {
           signalsEnabled: false,
@@ -287,6 +282,8 @@ export default function OperationFastAndFuriousScreen() {
       }
       return true;
     } catch (requestError) {
+      if (dashboardRequest.current !== controller) return false;
+      setBacktestLoading(false);
       if (unlockTiming) {
         console.info('[afterburner-unlock-timing]', {
           requestId: unlockTiming.requestId,
@@ -298,12 +295,23 @@ export default function OperationFastAndFuriousScreen() {
       const status = typeof requestError === 'object' && requestError !== null && 'status' in requestError
         ? Number((requestError as { status?: unknown }).status)
         : null;
-      if (!authorized && status === 401) {
-        setError('That PIN did not match. Try again.');
+      if (status === 401) {
+        setError(authorized ? 'Access expired. Enter your PIN again.' : 'That PIN did not match. Try again.');
       } else if (status === 429) {
         setError('Too many attempts. Please wait before trying again.');
+      } else if (controller.signal.aborted || status === 504) {
+        setError('The dashboard took too long to respond. Please try again.');
+      } else if (status === 503) {
+        const code = (requestError as { data?: { error?: string } }).data?.error;
+        setError(code === 'SIGNAL_HISTORY_UNAVAILABLE'
+          ? 'Saved signals are temporarily unavailable. Please try again shortly.'
+          : 'The server cannot verify dashboard access right now. Please try again shortly.');
+      } else if (status === 200 || (requestError instanceof Error && requestError.message === 'Invalid dashboard response')) {
+        setError('The server did not return a dashboard. Reopen the app and try again.');
+      } else if (status != null) {
+        setError(`The dashboard request failed (HTTP ${status}). Please try again.`);
       } else {
-        setError('Could not load current prices. Check your connection and try again.');
+        setError('Could not reach the dashboard. Check your connection and try again.');
       }
       setQuotes([]);
       setStrategy((previous) => status === 401 ? null : previous ? {
@@ -324,87 +332,14 @@ export default function OperationFastAndFuriousScreen() {
       if (status === 401) setAuthorized(false);
       return false;
     } finally {
-      setRefreshing(false);
-      refreshBusyRef.current = false;
+      clearTimeout(timeout);
+      if (dashboardRequest.current === controller) {
+        dashboardRequest.current = null;
+        setRefreshing(false);
+        refreshBusyRef.current = false;
+      }
     }
   }, [apiFetch, authorized, installationId, refreshDeliveryStatus]);
-
-  const refreshMoon1Dashboard = useCallback(async () => {
-    if (moon1RefreshBusyRef.current || pin.length !== 4 || !installationId || !authorized) return;
-    moon1RefreshBusyRef.current = true;
-    setMoon1Loading(true);
-    setMoon1Error('');
-    try {
-      const dashboard = await getMoon1StrategyDashboard(
-        { pin },
-        { headers: { 'X-Operation-Client-Id': installationId } },
-      );
-      setMoon1Dashboard(dashboard);
-      lastRefreshAtRef.current = Date.now();
-    } catch (requestError) {
-      const status = typeof requestError === 'object' && requestError !== null && 'status' in requestError
-        ? Number((requestError as { status?: unknown }).status)
-        : null;
-      setMoon1Error(status === 401
-        ? 'Your access PIN has expired. Enter it again to view MOON 1.'
-        : status === 429
-          ? 'Too many PIN attempts. Please wait before trying again.'
-          : 'MOON 1 records are temporarily unavailable. No new recommendation is being shown.');
-      if (status === 401) {
-        setAuthorized(false);
-        setMoon1Dashboard(null);
-      }
-    } finally {
-      setMoon1Loading(false);
-      moon1RefreshBusyRef.current = false;
-    }
-  }, [authorized, installationId, pin]);
-
-  const updateMoon1NotificationPreference = useCallback(async (
-    preference: 'signalsEnabled' | 'healthEnabled',
-    enabled: boolean,
-  ) => {
-    if (moon1NotificationSaving || !authorized || !installationId || pin.length !== 4) return;
-    setMoon1NotificationError('');
-    setMoon1NotificationSaving(true);
-    try {
-      if (enabled) {
-        const token = await requestPermissionAndGetToken();
-        if (!token) {
-          setMoon1NotificationError(
-            pushPermissionStatus === 'denied'
-              ? 'Notifications are blocked. Open device settings to allow them.'
-              : pushRegistrationError || 'Notification permission or push registration is unavailable on this device.',
-          );
-          return;
-        }
-      }
-      const current = moon1Dashboard?.notificationPreferences ?? {
-        signalsEnabled: false,
-        healthEnabled: false,
-      };
-      const response = await updateMoon1NotificationPreferences(
-        { pin, ...current, [preference]: enabled },
-        { headers: { 'X-Operation-Client-Id': installationId } },
-      );
-      setMoon1Dashboard((previous) => previous
-        ? { ...previous, notificationPreferences: response.preferences }
-        : previous);
-    } catch {
-      setMoon1NotificationError('Could not confirm MOON 1 notification settings. Refresh before trying again.');
-    } finally {
-      setMoon1NotificationSaving(false);
-    }
-  }, [
-    authorized,
-    installationId,
-    moon1Dashboard?.notificationPreferences,
-    moon1NotificationSaving,
-    pin,
-    pushPermissionStatus,
-    pushRegistrationError,
-    requestPermissionAndGetToken,
-  ]);
 
   const updateNotificationPreference = useCallback(async (
     preference: 'signalsEnabled' | 'healthEnabled',
@@ -530,16 +465,14 @@ export default function OperationFastAndFuriousScreen() {
     if (focused) return;
     setPin('');
     setAuthorized(false);
-    setSelectedStrategy('afterburner1');
     setQuotes([]);
     setStrategy(null);
     setChartStatus('unavailable');
     setChartPoints([]);
     setSignalHistory([]);
     setBacktest(EMPTY_AFTERBURNER_BACKTEST);
-    setMoon1Dashboard(null);
-    setMoon1Error('');
-    setMoon1NotificationError('');
+    setBacktestLoading(false);
+    setRefreshing(false);
     setNotificationPreferences({ signalsEnabled: false, healthEnabled: false });
     setNotificationPreferencesStatus('unavailable');
     setNotificationError('');
@@ -554,39 +487,35 @@ export default function OperationFastAndFuriousScreen() {
 
   useFocusEffect(useCallback(() => {
     setFocused(true);
-    return () => setFocused(false);
+    return () => {
+      dashboardRequest.current?.abort();
+      dashboardRequest.current = null;
+      refreshBusyRef.current = false;
+      setFocused(false);
+    };
   }, []));
 
   useEffect(() => {
     if (!focused || !authorized) return;
-    const refreshInterval = selectedStrategy === 'moon1'
-      ? REFRESH_INTERVAL_MS
-      : strategy?.freshnessStatus === 'checking'
+    const refreshInterval = backtestLoading ? 5_000 : strategy?.freshnessStatus === 'checking'
         ? CHECKING_REFRESH_INTERVAL_MS
         : REFRESH_INTERVAL_MS;
     const timer = setInterval(() => {
-      if (selectedStrategy === 'moon1') void refreshMoon1Dashboard();
-      else void refreshPrices(pin);
+      void refreshPrices(pin);
     }, refreshInterval);
     const subscription = AppState.addEventListener('change', (state) => {
       if (
         state === 'active'
         && Date.now() - lastRefreshAtRef.current >= refreshInterval
       ) {
-        if (selectedStrategy === 'moon1') void refreshMoon1Dashboard();
-        else void refreshPrices(pin);
+        void refreshPrices(pin);
       }
     });
     return () => {
       clearInterval(timer);
       subscription.remove();
     };
-  }, [authorized, focused, pin, refreshMoon1Dashboard, refreshPrices, selectedStrategy, strategy?.freshnessStatus]);
-
-  useEffect(() => {
-    if (selectedStrategy !== 'moon1' || !focused || !authorized) return;
-    void refreshMoon1Dashboard();
-  }, [authorized, focused, refreshMoon1Dashboard, selectedStrategy]);
+  }, [authorized, focused, pin, refreshPrices, backtestLoading, strategy?.freshnessStatus]);
 
   const contentWidth = Math.min(window.width - 36, 720);
   const strategyIsCurrent = strategy?.status === 'ready'
@@ -636,6 +565,7 @@ export default function OperationFastAndFuriousScreen() {
               testID="operation-fast-and-furious-pin"
               accessibilityLabel="Four-digit access PIN"
               value={pin}
+              editable={!refreshing}
               onChangeText={(value) => {
                 setPin(value.replace(/\D/g, '').slice(0, 4));
                 setError('');
@@ -675,13 +605,6 @@ export default function OperationFastAndFuriousScreen() {
           </View>
         ) : (
           <>
-            <StrategySelector
-              selected={selectedStrategy}
-              onSelect={setSelectedStrategy}
-              colors={colors}
-            />
-            {selectedStrategy === 'afterburner1' ? (
-              <>
             <View
               testID="afterburner1-strategy-status"
               accessibilityLiveRegion="polite"
@@ -963,6 +886,11 @@ export default function OperationFastAndFuriousScreen() {
                   <Text style={[styles.sectionCaption, { color: colors.mutedForeground }]}>Daily VOO closes · SMA100 · modeled SPXL executions</Text>
                 </View>
               </View>
+              {backtestLoading && (
+                <Text accessibilityLiveRegion="polite" style={[styles.chartCaption, { color: colors.mutedForeground }]}>
+                  Loading modeled trade prices… This chart will update automatically.
+                </Text>
+              )}
               <AfterburnerStrategyChart
                 ref={chartRef}
                 width={contentWidth - 20}
@@ -1175,22 +1103,6 @@ export default function OperationFastAndFuriousScreen() {
                 Recommendations are not executed trades. This dashboard does not place orders or change user portfolios.
               </Text>
             </View>
-              </>
-            ) : (
-              <Moon1StrategyDashboard
-                dashboard={moon1Dashboard}
-                width={contentWidth}
-                colors={colors}
-                loading={moon1Loading}
-                error={moon1Error || null}
-                notificationSaving={moon1NotificationSaving}
-                notificationError={moon1NotificationError}
-                onRefresh={() => { void refreshMoon1Dashboard(); }}
-                onSetNotificationPreference={(key, enabled) => {
-                  void updateMoon1NotificationPreference(key, enabled);
-                }}
-              />
-            )}
           </>
         )}
       </KeyboardAwareScrollViewCompat>
@@ -1283,85 +1195,6 @@ function MetricCard({
         {value}
       </Text>
       <Text style={[styles.metricDetail, { color: colors.mutedForeground }]} numberOfLines={2}>{detail}</Text>
-    </View>
-  );
-}
-
-function StrategySelector({
-  selected,
-  onSelect,
-  colors,
-}: {
-  selected: StrategyId;
-  onSelect: (strategy: StrategyId) => void;
-  colors: ReturnType<typeof useColors>;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const selectedOption = STRATEGIES.find((strategy) => strategy.id === selected) ?? STRATEGIES[0];
-
-  return (
-    <View testID="operation-fast-and-furious-strategy-selector" style={styles.strategySelector}>
-      <Text style={[styles.selectorLabel, { color: colors.mutedForeground, fontFamily: 'Inter_600SemiBold' }]}>
-        STRATEGY
-      </Text>
-      <Pressable
-        testID="operation-fast-and-furious-strategy-dropdown"
-        accessibilityRole="button"
-        accessibilityLabel={`Selected strategy: ${selectedOption.label}`}
-        accessibilityState={{ expanded }}
-        onPress={() => setExpanded((value) => !value)}
-        style={[styles.strategySelectorButton, { backgroundColor: colors.card, borderColor: colors.border }]}
-      >
-        <View style={styles.selectorCopy}>
-          <Text style={[styles.selectorValue, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>
-            {selectedOption.label}
-          </Text>
-          <Text style={[styles.selectorSubtitle, { color: colors.mutedForeground }]}>
-            {selectedOption.subtitle}
-          </Text>
-        </View>
-        <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={19} color={colors.primary} />
-      </Pressable>
-      {expanded && (
-        <View
-          testID="operation-fast-and-furious-strategy-options"
-          accessibilityRole="list"
-          style={[styles.strategyOptions, { backgroundColor: colors.card, borderColor: colors.border }]}
-        >
-          {STRATEGIES.map((strategy) => {
-            const isSelected = strategy.id === selected;
-            return (
-              <Pressable
-                key={strategy.id}
-                testID={`operation-fast-and-furious-strategy-option-${strategy.id}`}
-                accessibilityRole="button"
-                accessibilityState={{ selected: isSelected }}
-                onPress={() => {
-                  onSelect(strategy.id);
-                  setExpanded(false);
-                }}
-                style={[
-                  styles.strategyOption,
-                  { borderColor: colors.border, backgroundColor: isSelected ? colors.primary + '14' : 'transparent' },
-                ]}
-              >
-                <View style={styles.selectorCopy}>
-                  <Text style={[
-                    styles.selectorValue,
-                    { color: isSelected ? colors.primary : colors.foreground, fontFamily: 'Inter_700Bold' },
-                  ]}>
-                    {strategy.label}
-                  </Text>
-                  <Text style={[styles.selectorSubtitle, { color: colors.mutedForeground }]}>
-                    {strategy.subtitle}
-                  </Text>
-                </View>
-                {isSelected && <Feather name="check" size={17} color={colors.primary} />}
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
     </View>
   );
 }
@@ -1503,13 +1336,5 @@ const styles = StyleSheet.create({
   refreshNote: { width: '100%', maxWidth: 720, textAlign: 'center', fontSize: 11, lineHeight: 17 },
   noticeCard: { width: '100%', maxWidth: 720, flexDirection: 'row', gap: 11, borderWidth: 1, borderRadius: 14, padding: 14, marginTop: 1 },
   noticeText: { flex: 1, fontSize: 12, lineHeight: 18 },
-  strategySelector: { width: '100%', maxWidth: 720, gap: 7, zIndex: 2 },
-  selectorLabel: { fontSize: 9, letterSpacing: 1 },
-  strategySelectorButton: { minHeight: 60, width: '100%', borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  selectorCopy: { flex: 1, gap: 3 },
-  selectorValue: { fontSize: 12, letterSpacing: 0.55 },
-  selectorSubtitle: { fontSize: 10, lineHeight: 14 },
-  strategyOptions: { width: '100%', borderWidth: 1, borderRadius: 14, paddingHorizontal: 9, paddingVertical: 5 },
-  strategyOption: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 9, borderBottomWidth: StyleSheet.hairlineWidth },
   strategyMeta: { fontSize: 11, lineHeight: 16 },
 });

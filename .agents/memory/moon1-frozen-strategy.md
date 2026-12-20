@@ -1,7 +1,13 @@
 ---
 name: MOON 1 frozen strategy
-description: User-approved MOON 1 rule interpretations and separation from AFTERBURNER 1.
+description: Retired strategy; historical audit rules only.
 ---
+
+MOON 1 is retired. Keep saved history for offline audit only.
+
+**Why:** The user requested “Fix reliability and remove MOON 1”.
+
+**How to apply:** Do not reintroduce live evaluation, notifications, or UI. The rules below apply only to historical audits.
 
 MOON 1 is separate from AFTERBURNER 1: its signals, position, trade history, performance, chart, and notifications must never be populated with AFTERBURNER data. Use completed daily VOO closes for two-consecutive-close SMA100 regime changes, with only 100% SPXL or 100% VOO and execution at the next regular-session open. Do not inherit AFTERBURNER's app-defined live-feed cutoff series.
 

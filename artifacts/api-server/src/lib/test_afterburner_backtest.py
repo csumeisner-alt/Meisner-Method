@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from fetch_moon1_history import read_symbol
+from fetch_afterburner_backtest import read_symbol
 
 
 class CalendarFixture:
@@ -14,7 +14,7 @@ class CalendarFixture:
         return date in ("2024-01-02", "2024-01-03")
 
 
-class Moon1HistoryProviderTests(unittest.TestCase):
+class BacktestHistoryProviderTests(unittest.TestCase):
     def test_keeps_yahoo_split_adjusted_prices_without_adjusting_twice(self):
         history = pd.DataFrame(
             {
@@ -26,7 +26,7 @@ class Moon1HistoryProviderTests(unittest.TestCase):
             },
             index=pd.DatetimeIndex(["2024-01-02", "2024-01-03"], tz="America/New_York"),
         )
-        with patch("fetch_moon1_history.fetch_chart_history", return_value=history):
+        with patch("fetch_afterburner_backtest.fetch_chart_history", return_value=history):
             rows = read_symbol("SPXL", CalendarFixture(), pd.Timestamp("2024-01-03"))
         self.assertEqual(rows["2024-01-02"]["close"], 51.0)
         self.assertEqual(rows["2024-01-02"]["high"], 52.0)
@@ -37,7 +37,7 @@ class Moon1HistoryProviderTests(unittest.TestCase):
             {"Open": [50.0], "High": [52.0], "Low": [49.0], "Close": [float("nan")]},
             index=pd.DatetimeIndex(["2024-01-03"], tz="America/New_York"),
         )
-        with patch("fetch_moon1_history.fetch_chart_history", return_value=history):
+        with patch("fetch_afterburner_backtest.fetch_chart_history", return_value=history):
             with self.assertRaisesRegex(ValueError, "latest completed daily candle is incomplete"):
                 read_symbol("VOO", CalendarFixture(), pd.Timestamp("2024-01-03"))
 

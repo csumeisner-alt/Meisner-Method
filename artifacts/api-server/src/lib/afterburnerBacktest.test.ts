@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildAfterburnerBacktest } from "./afterburnerBacktest.ts";
 import type { AfterburnerSignalHistoryEntry } from "./afterburnerSignalLedger.ts";
-import type { ValidatedMoon1History } from "./moon1Strategy.ts";
+import type { ValidatedBacktestHistory } from "./afterburnerDailyPrices.ts";
 
 const dates = ["2024-01-02", "2024-01-03", "2024-01-04", "2024-01-05"];
-const history: ValidatedMoon1History = {
+const history: ValidatedBacktestHistory = {
   sourceResponseAt: "2024-01-05T22:00:00.000Z",
   sourceCacheAgeSeconds: 0,
   sourceMaxAgeSeconds: 60,
@@ -72,7 +72,7 @@ test("pairs saved BUY and SELL transitions using next-session SPXL opens and col
 });
 
 test("losses pair both signals red and an unmatched BUY remains open and gray", () => {
-  const extended: ValidatedMoon1History = {
+  const extended: ValidatedBacktestHistory = {
     ...history,
     latestCompletedSession: dates.at(-1)!,
     vooCandles: history.vooCandles.map((bar, index) => ({ ...bar, open: [100, 100, 100, 100][index]! })),

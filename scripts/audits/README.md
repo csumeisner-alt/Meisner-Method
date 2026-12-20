@@ -1,5 +1,6 @@
 # Read-only MOON 1 historical-performance audit
 
+MOON 1 is retired. The replay is archived here for offline verification only.
 This tooling creates a snapshot report. It never calls a strategy cycle,
 changes frozen thresholds, edits ledgers, sends notifications, or migrates
 the application database.
@@ -10,7 +11,7 @@ Run from the repository root. The existing API-server dependencies and
 Python market-data dependencies must already be installed.
 
 1. Obtain OHLC JSON once with the existing provider:
-   `python3 artifacts/api-server/src/lib/fetch_moon1_history.py > /tmp/moon1-audit-ohlc.json`
+   `python3 artifacts/api-server/src/lib/fetch_afterburner_backtest.py > /tmp/moon1-audit-ohlc.json`
 2. Capture the workspace strategy rows using a single repeatable-read,
    read-only transaction:
    `node scripts/audits/capture-moon1-performance.mjs`

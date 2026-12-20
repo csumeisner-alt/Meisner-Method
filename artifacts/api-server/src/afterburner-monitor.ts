@@ -1,6 +1,7 @@
 import http from "node:http";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { strategyConnections } from "./lib/strategyConnections.ts";
 import pg from "pg";
 import { logger } from "./lib/logger.js";
 import { startAfterburnerWorkerMonitor } from "./lib/afterburnerWorkerMonitor.js";
@@ -21,7 +22,7 @@ if (!Number.isInteger(workerPort) || workerPort <= 0 || workerPort === monitorPo
 const { Pool } = pg;
 const pool = new Pool({
   connectionString: process.env["DATABASE_URL"],
-  connectionTimeoutMillis: 5_000,
+  ...strategyConnections,
   query_timeout: 15_000,
 });
 pool.on("error", (error) => {

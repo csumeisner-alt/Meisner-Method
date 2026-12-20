@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch complete, official VOO and SPXL daily OHLC history for MOON 1."""
+"""Fetch complete, official VOO and SPXL daily OHLC history for AFTERBURNER backtest."""
 
 import json
 import math
@@ -198,6 +198,7 @@ def fetch_history(now=None):
     freshness = max(cross_checks.values(), key=lambda item: item["sourceResponseAt"])
     return {
         **freshness,
+        "nextCloseAt": calendar.session_close(calendar.next_session(latest_session)).isoformat(),
         "latestCompletedSession": latest_date,
         "expectedSessions": expected_sessions,
         "vooCandles": candles["VOO"],
